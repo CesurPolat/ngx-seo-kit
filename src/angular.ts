@@ -1,8 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import {
+  DestroyRef,
   ENVIRONMENT_INITIALIZER,
   EnvironmentProviders,
-  Injectable,
   InjectionToken,
   inject,
   makeEnvironmentProviders,
@@ -38,7 +38,6 @@ export type NgxSeoProviderConfig = NgxSeoRuntimeConfig | Pick<NgxSeoConfig, 'sit
 
 export const NGX_SEO_CONFIG = new InjectionToken<NgxSeoRuntimeConfig>('NGX_SEO_CONFIG');
 
-@Injectable()
 export class NgxSeoService {
   private readonly subscription: { unsubscribe(): void };
 
@@ -73,7 +72,14 @@ export function provideNgxSeo(config: NgxSeoProviderConfig): EnvironmentProvider
   };
   return makeEnvironmentProviders([
     { provide: NGX_SEO_CONFIG, useValue: runtimeConfig },
-    NgxSeoService,
+    {
+      provide: NgxSeoService,
+      useFactory: () => {
+        const service = new NgxSeoService();
+        inject<DestroyRef>(DestroyRef).onDestroy(() => service.ngOnDestroy());
+        return service;
+      },
+    },
     {
       provide: ENVIRONMENT_INITIALIZER,
       multi: true,

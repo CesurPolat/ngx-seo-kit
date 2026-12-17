@@ -77,13 +77,13 @@ export class SeoMetadataRuntime {
   }
 
   private updateMeta(name: string, content: string | undefined): void {
-    if (content) this.dependencies.meta.updateTag({ name, content }, `meta[name="${name}"]`);
-    else this.dependencies.meta.removeTag(`meta[name="${name}"]`);
+    if (content) this.dependencies.meta.updateTag({ name, content }, `name="${name}"`);
+    else this.dependencies.meta.removeTag(`name="${name}"`);
   }
 
   private updateProperty(property: string, content: string | undefined): void {
-    if (content) this.dependencies.meta.updateTag({ property, content }, `meta[property="${property}"]`);
-    else this.dependencies.meta.removeTag(`meta[property="${property}"]`);
+    if (content) this.dependencies.meta.updateTag({ property, content }, `property="${property}"`);
+    else this.dependencies.meta.removeTag(`property="${property}"`);
   }
 
   private updateLink(rel: string, href: string): void {

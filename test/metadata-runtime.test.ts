@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { createBreadcrumbListJsonLd, createOrganizationJsonLd, createWebSiteJsonLd, resolveSeoMetadata } from '../src/index.js';
+import {
+  createBreadcrumbListJsonLd,
+  createOrganizationJsonLd,
+  createWebSiteJsonLd,
+  resolveSeoMetadata,
+} from '../src/index.js';
+import { createSoftwareApplicationJsonLd, defineSeoConfig } from '../src/browser.js';
+import { SeoMetadataRuntime } from '../src/metadata/runtime.js';
 
 test('resolves route metadata over parent and global fallbacks', () => {
   const result = resolveSeoMetadata(
@@ -38,4 +46,67 @@ test('creates typed JSON-LD blocks', () => {
     '@type': 'Organization', name: 'Example Inc.',
   });
   assert.equal(createBreadcrumbListJsonLd({ itemListElement: [] })['@type'], 'BreadcrumbList');
+});
+
+test('SeoMetadataRuntime passes Angular Meta attribute-only selectors without meta[...] wrapper', () => {
+  const selectors: string[] = [];
+  const runtime = new SeoMetadataRuntime(
+    {
+      title: { setTitle() {} },
+      meta: {
+        updateTag(_tag, selector) {
+          if (selector) selectors.push(selector);
+        },
+        removeTag(selector) {
+          selectors.push(selector);
+        },
+      },
+      document: {
+        querySelector() {
+          return null;
+        },
+        head: { appendChild() {} },
+        createElement() {
+          return { setAttribute() {} };
+        },
+      },
+    },
+    {
+      title: 'MiBudsClient',
+      description: 'Desktop app',
+      image: 'https://mibuds.cesurpolat.dev/media/acik.webp',
+    },
+    'https://mibuds.cesurpolat.dev',
+  );
+
+  runtime.update([], '/');
+
+  assert.ok(selectors.includes('name="description"'));
+  assert.ok(selectors.includes('property="og:url"'));
+  assert.ok(selectors.includes('name="robots"'));
+  assert.ok(
+    selectors.every((selector) => !selector.startsWith('meta[')),
+    `Expected attribute-only selectors for Angular Meta, received: ${selectors.join(', ')}`,
+  );
+});
+
+test('browser/config entrypoint stays free of Node built-in imports', async () => {
+  const config = defineSeoConfig({
+    siteUrl: 'https://mibuds.cesurpolat.dev',
+    sitemap: { routes: ['/'] },
+    metadata: {
+      title: 'MiBudsClient',
+      jsonLd: [createSoftwareApplicationJsonLd({ name: 'MiBudsClient' })],
+    },
+  });
+  assert.equal(config.siteUrl, 'https://mibuds.cesurpolat.dev');
+
+  const source = await readFile(new URL('../src/browser.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /node:/);
+});
+
+test('angular entrypoint avoids @Injectable decorators that require JIT compilation in AOT apps', async () => {
+  const angularOutput = await readFile(new URL('../src/angular.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(angularOutput, /__decorate/);
+  assert.doesNotMatch(angularOutput, /\bInjectable\b/);
 });

@@ -25,8 +25,14 @@
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
+      "browser": "./dist/src/browser.js",
       "import": "./dist/src/index.js",
       "require": "./dist/cjs/index.js"
+    },
+    "./config": {
+      "types": "./dist/src/browser.d.ts",
+      "import": "./dist/src/browser.js",
+      "require": "./dist/cjs/browser.js"
     },
     "./angular": {
       "types": "./dist/src/angular.d.ts",
