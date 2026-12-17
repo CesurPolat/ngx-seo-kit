@@ -34,6 +34,7 @@ import { writeSitemap } from './sitemap-generation/index.js';
 import { writeRobotsTxt } from './sitemap-generation/robots.js';
 import { getProjectStatus } from './project-status/index.js';
 import { runSeoBuild } from './seo-build.js';
+import { runSeoCheck } from './seo-check.js';
 
 const DEFAULT_CONFIG_FILE = 'seo.config.ts';
 
@@ -145,6 +146,24 @@ async function runCommand(
   options: CliOptions,
   requestedConfigPath?: string,
 ): Promise<void> {
+  if (command === 'check') {
+    const report = await runSeoCheck({
+      ...(requestedConfigPath ? { config: requestedConfigPath } : {}),
+      ...(options.output ? { output: options.output } : {}),
+      ...(options.strict ? { strict: true } : {}),
+    });
+    if (options.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      printCompletion(report.passed ? 'SEO check passed' : 'SEO check failed', [
+        `Routes: ${report.routeCount}`,
+        ...report.warnings.map((warning) => `Warning: ${warning}`),
+        ...report.errors.map((error) => `Error: ${error}`),
+      ]);
+    }
+    if (!report.passed) process.exitCode = 1;
+    return;
+  }
   if (command === 'build') {
     const report = await runSeoBuild({
       ...(requestedConfigPath ? { config: requestedConfigPath } : {}),

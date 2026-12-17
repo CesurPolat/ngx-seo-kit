@@ -5,6 +5,7 @@ import { register } from 'tsx/esm/api';
 import { basename, dirname, extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { NgxSeoConfig } from '../types.js';
+import { validateJsonLd } from '../metadata/json-ld.js';
 import { normalizeRobots } from '../metadata/resolve.js';
 
 const DEFAULT_CONFIG_FILES = [
@@ -151,6 +152,7 @@ export function validateConfig(value: unknown, path: string): asserts value is N
       }
     }
     if (metadata.robots !== undefined) normalizeRobots(metadata.robots);
+    if (metadata.jsonLd !== undefined) validateJsonLd(metadata.jsonLd, 'metadata.jsonLd');
   }
 
   const stylesheet = config.sitemap.stylesheet;

@@ -1,4 +1,4 @@
-export type Command = 'generate' | 'build' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
+export type Command = 'generate' | 'build' | 'check' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
 
 export interface CliOptions {
   command?: Command;
@@ -34,6 +34,7 @@ export function parseArguments(args: string[]): CliOptions {
     if (
       argument === 'generate' ||
       argument === 'build' ||
+      argument === 'check' ||
       argument === 'init' ||
       argument === 'analytics' ||
       argument === 'metadata' ||
@@ -127,6 +128,7 @@ Usage:
   npx ngx-seo-kit [options]
   npx ngx-seo-kit generate [options]
   npx ngx-seo-kit build [options]
+  npx ngx-seo-kit check [options]
   npx ngx-seo-kit init [options]
   npx ngx-seo-kit analytics [options]
   npx ngx-seo-kit metadata [options]
@@ -138,6 +140,7 @@ Commands:
   (none)               Open the interactive main menu.
   generate             Generate SEO files (sitemap.xml, robots.txt, etc.).
   build                Generate and validate SEO files; use --angular for ng build.
+  check                Validate SEO config, metadata and JSON-LD without writing files.
   init                 Create a config through the guided setup.
   analytics            Install Google Analytics in an Angular index file.
   metadata             Install Open Graph and Schema.org metadata.
@@ -161,8 +164,8 @@ Options:
   --robots <directives> Robots directives, for example noindex,nofollow
   --json-ld <json>     Additional JSON-LD object or array
   --angular             Run Angular's ng build after SEO validation
-  --json                Print a machine-readable build report
-  --strict              Treat build warnings as errors
+  --json                Print a machine-readable build or check report
+  --strict              Treat build or check warnings as errors
   --gui                 Open the interactive flow in a browser
   -h, --help           Show this help
   -U, --update         Install and start the latest ngx-seo-kit version
@@ -179,5 +182,6 @@ Examples:
   npx ngx-seo-kit status
   npx ngx-seo-kit generate --config config/seo.production.ts
   npx ngx-seo-kit generate --output public/sitemap.xml
+  npx ngx-seo-kit check --strict --json
 `);
 }

@@ -28,8 +28,8 @@ scope may be adjusted as implementation and compatibility testing progress.
 
 | Target date | Priority | Improvement | Scope | Status |
 | --- | --- | --- | --- | --- |
-| 15 October 2026 | P0 | Config validation and diagnostics | Add actionable warnings for missing `siteUrl`, empty routes, invalid output paths, duplicate routes and production-incompatible URLs. Improve CLI error context and exit codes. | Planned |
-| 30 October 2026 | P0 | `check` command for CI | Add a non-writing validation command with machine-readable output, strict mode and checks for sitemap/robots configuration. | Planned |
+| 15 October 2026 | P0 | Config validation and diagnostics | Add actionable warnings for missing `siteUrl`, empty routes, invalid output paths, duplicate routes and production-incompatible URLs. Improve CLI error context and exit codes. | Completed |
+| 30 October 2026 | P0 | `check` command for CI | Add a non-writing validation command with machine-readable output, strict mode and checks for sitemap/robots configuration. | Completed |
 | 15 November 2026 | P0 | Page metadata model | Introduce typed page-level metadata for title, description, canonical URL, robots directives and social image values, while preserving the current global metadata API. | Completed |
 | 30 November 2026 | P1 | Canonical and Twitter metadata | Generate canonical links, Twitter/X card tags and complete Open Graph fields with safe escaping and duplicate-aware installation. | Completed |
 | 15 December 2026 | P1 | Structured data expansion | Support typed JSON-LD blocks for common Angular sites, including WebSite, Organization, BreadcrumbList, Article, Product and SoftwareApplication, with schema validation errors that point to the source config. | Completed |

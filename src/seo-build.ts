@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { basename, dirname, resolve } from 'node:path';
 import { findConfig, loadConfig, validateConfig } from './cli/config.js';
 import { writeRobotsTxt } from './sitemap-generation/robots.js';
+import { findDuplicateRoutes } from './sitemap-generation/route-validation.js';
 import { writeSitemap } from './sitemap-generation/index.js';
 import type { NgxSeoConfig } from './types.js';
 
@@ -108,29 +109,6 @@ export async function runSeoBuild(options: SeoBuildOptions = {}): Promise<SeoBui
 
   report.passed = report.errors.length === 0;
   return report;
-}
-
-function findDuplicateRoutes(routes: NgxSeoConfig['sitemap']['routes']): string[] {
-  const seen = new Set<string>();
-  const duplicates = new Set<string>();
-  for (const input of routes) {
-    const path = normalizeRoutePath(typeof input === 'string' ? input : input.path);
-    if (seen.has(path)) duplicates.add(path);
-    seen.add(path);
-  }
-  return [...duplicates];
-}
-
-function normalizeRoutePath(value: string): string {
-  const trimmed = value.trim();
-  if (/^https?:\/\//i.test(trimmed)) {
-    const url = new URL(trimmed);
-    return normalizeRoutePath(`${url.pathname}${url.search}`);
-  }
-  const [withoutHash] = trimmed.split('#', 1);
-  const path = withoutHash?.startsWith('/') ? withoutHash : `/${withoutHash ?? ''}`;
-  const normalized = path.replace(/\/{2,}/g, '/');
-  return normalized.length > 1 ? normalized.replace(/\/$/, '') : normalized;
 }
 
 async function validateGeneratedFiles(

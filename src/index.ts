@@ -1,6 +1,13 @@
 export { defineSeoConfig } from './config.js';
 export { runSeoBuild } from './seo-build.js';
 export type { SeoBuildOptions, SeoBuildReport } from './seo-build.js';
+export { runSeoCheck } from './seo-check.js';
+export type {
+  SeoCheckOptions,
+  SeoCheckReport,
+  SeoDiagnostic,
+  SeoDiagnosticSeverity,
+} from './seo-check.js';
 export { getProjectStatus } from './project-status/index.js';
 export type { AngularProjectStatus, AngularRenderingMode } from './project-status/index.js';
 export {
