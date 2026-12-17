@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { escapeHtmlAttribute, escapeRegExp, safeJson } from '../utils.js';
+import { serializeJsonLd } from './json-ld.js';
 import { normalizeRobots } from './resolve.js';
 import type { SeoMetadata, TypedJsonLd, TwitterCard } from './types.js';
 
@@ -43,7 +44,6 @@ export function generateSocialMetadataSnippet(
     url: metadata.url,
     description: metadata.description,
     image: metadata.image,
-    ...(metadata.jsonLd ? { jsonLd: metadata.jsonLd } : {}),
   };
 
   return [
@@ -68,7 +68,7 @@ export function generateSocialMetadataSnippet(
     `<meta name="twitter:description" content="${escapeHtmlAttribute(metadata.description)}">`,
     `<meta name="twitter:image" content="${escapeHtmlAttribute(metadata.image)}">`,
     '<script type="application/ld+json">',
-    safeJson(metadata.jsonLd ?? schema),
+    metadata.jsonLd ? serializeJsonLd(metadata.jsonLd, 'socialMetadata.jsonLd') : safeJson(schema),
     '</script>',
     METADATA_END,
   ].join(newline);
