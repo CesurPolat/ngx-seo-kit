@@ -8,6 +8,31 @@ export type {
   SeoDiagnostic,
   SeoDiagnosticSeverity,
 } from './seo-check.js';
+export {
+  analyzeRobotsTxt,
+  formatAuditReport,
+  inspectImageFile,
+  parseHtmlDocument,
+  parseImageDimensions,
+  runSeoAudit,
+} from './audit/index.js';
+export type {
+  AuditAssetSummary,
+  AuditCategoryId,
+  AuditCategoryResult,
+  AuditEvidence,
+  AuditFinding,
+  AuditGrade,
+  AuditMode,
+  AuditOptions,
+  AuditPriorityBand,
+  AuditReport,
+  AuditSeverity,
+  CrawlerStatus,
+  ImageDimensionInfo,
+  InspectedImage,
+  RobotsAnalysis,
+} from './audit/index.js';
 export { getProjectStatus } from './project-status/index.js';
 export type { AngularProjectStatus, AngularRenderingMode } from './project-status/index.js';
 export {

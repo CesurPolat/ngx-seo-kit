@@ -35,6 +35,7 @@ import { writeRobotsTxt } from './sitemap-generation/robots.js';
 import { getProjectStatus } from './project-status/index.js';
 import { runSeoBuild } from './seo-build.js';
 import { runSeoCheck } from './seo-check.js';
+import { formatAuditReport, runSeoAudit } from './audit/index.js';
 
 const DEFAULT_CONFIG_FILE = 'seo.config.ts';
 
@@ -146,6 +147,21 @@ async function runCommand(
   options: CliOptions,
   requestedConfigPath?: string,
 ): Promise<void> {
+  if (command === 'audit') {
+    const report = await runSeoAudit({
+      ...(options.dir ? { dir: options.dir } : {}),
+      ...(options.url ? { url: options.url } : {}),
+      ...(options.minScore !== undefined ? { minScore: options.minScore } : {}),
+      ...(options.strict ? { strict: true } : {}),
+    });
+    if (options.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(formatAuditReport(report));
+    }
+    if (!report.passed) process.exitCode = 1;
+    return;
+  }
   if (command === 'check') {
     const report = await runSeoCheck({
       ...(requestedConfigPath ? { config: requestedConfigPath } : {}),

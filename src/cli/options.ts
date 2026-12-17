@@ -1,9 +1,11 @@
-export type Command = 'generate' | 'build' | 'check' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
+export type Command = 'generate' | 'build' | 'check' | 'audit' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
 
 export interface CliOptions {
   command?: Command;
   config?: string;
   output?: string;
+  dir?: string;
+  minScore?: number;
   tagId?: string;
   index?: string;
   title?: string;
@@ -35,6 +37,7 @@ export function parseArguments(args: string[]): CliOptions {
       argument === 'generate' ||
       argument === 'build' ||
       argument === 'check' ||
+      argument === 'audit' ||
       argument === 'init' ||
       argument === 'analytics' ||
       argument === 'metadata' ||
@@ -84,11 +87,23 @@ export function parseArguments(args: string[]): CliOptions {
       continue;
     }
 
+    if (argument === '--min-score') {
+      const raw = readOptionValue(args, ++index, argument);
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+        throw new Error('--min-score must be a number between 0 and 100.');
+      }
+      options.minScore = parsed;
+      continue;
+    }
+
     const optionNames: Partial<Record<string, keyof CliOptions>> = {
       '--config': 'config',
       '-c': 'config',
       '--output': 'output',
       '-o': 'output',
+      '--dir': 'dir',
+      '-d': 'dir',
       '--tag-id': 'tagId',
       '--index': 'index',
       '--title': 'title',
@@ -129,6 +144,7 @@ Usage:
   npx ngx-seo-kit generate [options]
   npx ngx-seo-kit build [options]
   npx ngx-seo-kit check [options]
+  npx ngx-seo-kit audit [options]
   npx ngx-seo-kit init [options]
   npx ngx-seo-kit analytics [options]
   npx ngx-seo-kit metadata [options]
@@ -141,6 +157,7 @@ Commands:
   generate             Generate SEO files (sitemap.xml, robots.txt, etc.).
   build                Generate and validate SEO files; use --angular for ng build.
   check                Validate SEO config, metadata and JSON-LD without writing files.
+  audit                Score build output (--dir) or live site (--url) across SEO, performance, GEO and security.
   init                 Create a config through the guided setup.
   analytics            Install Google Analytics in an Angular index file.
   metadata             Install Open Graph and Schema.org metadata.
@@ -151,6 +168,8 @@ Commands:
 Options:
   -c, --config <path>  Config file (default: seo.config.ts)
   -o, --output <path>  Override the sitemap output path
+  -d, --dir <path>     Static build directory to audit (e.g. docs or dist/<app>/browser)
+  --min-score <0-100>  Minimum passing score for audit (default: 70)
   --tag-id <id>        Google Analytics measurement ID (for example G-XXXXXXXXXX)
   --index <path>       Angular index file for analytics or metadata
   --title <text>       Open Graph title used by metadata
@@ -183,5 +202,7 @@ Examples:
   npx ngx-seo-kit generate --config config/seo.production.ts
   npx ngx-seo-kit generate --output public/sitemap.xml
   npx ngx-seo-kit check --strict --json
+  npx ngx-seo-kit audit --dir docs
+  npx ngx-seo-kit audit --url https://example.com --min-score 80 --json
 `);
 }
