@@ -73,6 +73,7 @@ Run the CLI without a command to open the interactive menu:
 
 ```bash
 npx ngx-seo-kit
+```
 
 To use the same workflow in a browser tab:
 
@@ -82,13 +83,13 @@ npx ngx-seo-kit --gui
 
 The terminal remains the command runner; the browser collects and validates
 answers, then the existing CLI operation continues and prints its normal output.
-```
 
 Available commands:
 
 ```text
 generate    Generate sitemap.xml and robots.txt
 build       Generate and validate SEO files; optionally run ng build
+check       Validate SEO config, metadata and JSON-LD without writing files
 init        Create an SEO config interactively
 analytics   Install Google Analytics in an Angular index.html
 metadata    Install Open Graph and Schema.org metadata
