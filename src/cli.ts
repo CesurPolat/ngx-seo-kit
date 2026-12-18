@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import confirm from '@inquirer/confirm';
 import { basename, dirname, join, resolve } from 'node:path';
 import process from 'node:process';
 import {
@@ -36,6 +37,7 @@ import { getProjectStatus } from './project-status/index.js';
 import { runSeoBuild } from './seo-build.js';
 import { runSeoCheck } from './seo-check.js';
 import { formatAuditReport, runSeoAudit, submitIndexNow } from './audit/index.js';
+import { installAngularBuildHook } from './angular-builder.js';
 import { startMcpStdioServer } from './mcp/index.js';
 import { installAgentSkill } from './cli/skill-install.js';
 import {
@@ -161,6 +163,31 @@ async function runCommand(
   options: CliOptions,
   requestedConfigPath?: string,
 ): Promise<void> {
+  if (command === 'hook') {
+    if (isInteractiveTerminal() && !options.json) {
+      const approved = await confirm({
+        message: 'Add an opt-in "seo-build" target (ngx-seo-kit:build) to angular.json?',
+        default: false,
+      });
+      if (!approved) {
+        console.log('Cancelled. angular.json was not modified.');
+        return;
+      }
+    }
+    const result = await installAngularBuildHook({
+      ...(options.strict ? { strict: true } : {}),
+    });
+    if (options.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      printCompletion(`Angular build hook ${result.action}`, [
+        `File: ${result.angularJsonPath}`,
+        `Target: ng run ${result.project}:${result.targetName}`,
+        `Delegates to: ${result.buildTarget}`,
+      ]);
+    }
+    return;
+  }
   if (command === 'skill') {
     const result = await installAgentSkill({
       ...(options.dir ? { targetDir: options.dir } : {}),
@@ -355,6 +382,9 @@ async function runCommand(
     routes,
     ...(config.sitemap.exclude ? { exclude: config.sitemap.exclude } : {}),
     ...(config.sitemap.stylesheet !== undefined ? { stylesheet: config.sitemap.stylesheet } : {}),
+    ...(config.sitemap.maxUrlsPerSitemap !== undefined
+      ? { maxUrlsPerSitemap: config.sitemap.maxUrlsPerSitemap }
+      : {}),
     output,
   });
   const generatedFiles = [`Sitemap: ${result.output} (${result.urlCount} URLs)`];

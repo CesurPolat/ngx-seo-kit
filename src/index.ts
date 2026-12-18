@@ -133,7 +133,26 @@ export {
   routesToPaths,
 } from './route-discovery/index.js';
 export { generateRobotsTxt, writeRobotsTxt } from './sitemap-generation/robots.js';
-export { generateSitemap, generateSitemapStylesheet, writeSitemap } from './sitemap-generation/index.js';
+export {
+  DEFAULT_MAX_URLS_PER_SITEMAP,
+  generateSitemap,
+  generateSitemapIndex,
+  generateSitemapStylesheet,
+  writeSitemap,
+} from './sitemap-generation/index.js';
+export {
+  installAngularBuildHook,
+  runAngularSeoBuilder,
+} from './angular-builder.js';
+export type {
+  AngularBuilderContext,
+  AngularBuilderLogger,
+  AngularBuilderOutput,
+  AngularBuilderRun,
+  AngularSeoBuilderOptions,
+  InstallBuildHookOptions,
+  InstallBuildHookResult,
+} from './angular-builder.js';
 export { CHANGE_FREQUENCIES } from './sitemap-generation/types.js';
 export type {
   NgxSeoConfig,
@@ -141,6 +160,8 @@ export type {
 export type {
   ChangeFrequency,
   GenerateRobotsTxtOptions,
+  GenerateSitemapIndexEntry,
+  GenerateSitemapIndexOptions,
   GenerateSitemapOptions,
   RobotsTxtGroup,
   RobotsTxtOptions,

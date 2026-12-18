@@ -1,4 +1,4 @@
-export type Command = 'generate' | 'build' | 'check' | 'audit' | 'indexnow' | 'mcp' | 'skill' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
+export type Command = 'generate' | 'build' | 'check' | 'audit' | 'indexnow' | 'hook' | 'mcp' | 'skill' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
 
 export interface CliOptions {
   command?: Command;
@@ -47,6 +47,7 @@ export function parseArguments(args: string[]): CliOptions {
       argument === 'check' ||
       argument === 'audit' ||
       argument === 'indexnow' ||
+      argument === 'hook' ||
       argument === 'mcp' ||
       argument === 'skill' ||
       argument === 'init' ||
@@ -198,6 +199,7 @@ Commands:
   check                Validate SEO config, metadata and JSON-LD without writing files.
   audit                Score build output (--dir) or live site (--url) across SEO, performance, GEO and security.
   indexnow             Submit URL(s) to IndexNow (Bing, Yandex, Copilot) with optional --dry-run.
+  hook                 Add an opt-in "seo-build" Angular Architect target to angular.json (asks confirmation first).
   mcp                  Start the stdio MCP server for AI agents (Antigravity, Codex, Claude Code, Cursor).
   skill                Install .agents/skills/ngx-seo-kit/SKILL.md and print MCP client config snippets.
   init                 Create a config through the guided setup.

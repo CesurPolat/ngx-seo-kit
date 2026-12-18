@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "title": "ngx-seo-kit Angular Builder",
+  "description": "Generate and validate SEO files via ngx-seo-kit before running an Angular build target.",
+  "type": "object",
+  "properties": {
+    "buildTarget": {
+      "type": "string",
+      "description": "Angular target to run after SEO build succeeds (e.g. \"my-app:build:production\")."
+    },
+    "config": {
+      "type": "string",
+      "description": "Optional path to seo.config.ts."
+    },
+    "output": {
+      "type": "string",
+      "description": "Optional override for sitemap.xml output path."
+    },
+    "strict": {
+      "type": "boolean",
+      "default": false,
+      "description": "Fail the build when SEO warnings are present."
+    }
+  },
+  "additionalProperties": false
+}

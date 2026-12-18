@@ -1,9 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { normalizeSiteUrl } from '../site-url.js';
 import { escapeXml } from '../utils.js';
 import {
   CHANGE_FREQUENCIES,
+  type GenerateSitemapIndexOptions,
   type GenerateSitemapOptions,
   type SitemapRoute,
   type SitemapRouteInput,
@@ -11,9 +12,33 @@ import {
   type WriteSitemapResult,
 } from './types.js';
 
+export const DEFAULT_MAX_URLS_PER_SITEMAP = 50_000;
+
 const XML_HEADER = '<?xml version="1.0" encoding="UTF-8"?>';
 const URLSET_OPEN = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
 const URLSET_CLOSE = '</urlset>';
+const SITEMAPINDEX_OPEN = '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+const SITEMAPINDEX_CLOSE = '</sitemapindex>';
+
+export function generateSitemapIndex(options: GenerateSitemapIndexOptions): string {
+  const entries = options.sitemaps.map((entry) => {
+    const loc = typeof entry === 'string' ? entry : entry.loc;
+    const lastmod = typeof entry === 'string' ? undefined : entry.lastmod;
+    const lines = ['  <sitemap>', `    <loc>${escapeXml(loc)}</loc>`];
+    if (lastmod !== undefined) {
+      lines.push(`    <lastmod>${formatLastModified(lastmod)}</lastmod>`);
+    }
+    lines.push('  </sitemap>');
+    return lines.join('\n');
+  });
+
+  const stylesheet = options.stylesheet
+    ? `<?xml-stylesheet type="text/xsl" href="${escapeXml(options.stylesheet)}"?>`
+    : undefined;
+  return [XML_HEADER, stylesheet, SITEMAPINDEX_OPEN, ...entries, SITEMAPINDEX_CLOSE, '']
+    .filter((line) => line !== undefined)
+    .join('\n');
+}
 
 export function generateSitemap(options: GenerateSitemapOptions): string {
   const siteUrl = normalizeSiteUrl(options.siteUrl);
@@ -118,15 +143,61 @@ export async function writeSitemap(options: WriteSitemapOptions): Promise<WriteS
   const stylesheetHref = stylesheetOutput
     ? (stylesheetOptions.href ?? basename(stylesheetOutput))
     : undefined;
-  const xml = generateSitemap({
-    siteUrl: options.siteUrl,
-    routes: options.routes,
-    ...(options.exclude ? { exclude: options.exclude } : {}),
-    ...(stylesheetHref ? { stylesheet: stylesheetHref } : {}),
-  });
+
+  const maxUrls = options.maxUrlsPerSitemap ?? DEFAULT_MAX_URLS_PER_SITEMAP;
+  if (!Number.isInteger(maxUrls) || maxUrls < 1 || maxUrls > DEFAULT_MAX_URLS_PER_SITEMAP) {
+    throw new Error(`maxUrlsPerSitemap must be an integer between 1 and ${DEFAULT_MAX_URLS_PER_SITEMAP}.`);
+  }
+
+  const siteUrl = normalizeSiteUrl(options.siteUrl);
+  const excludedPaths = new Set((options.exclude ?? []).map(normalizePath));
+  const uniqueRoutes: SitemapRoute[] = [];
+  const seenPaths = new Set<string>();
+  for (const input of options.routes) {
+    const route = normalizeRoute(input);
+    if (excludedPaths.has(route.path) || seenPaths.has(route.path)) continue;
+    validateRoute(route);
+    seenPaths.add(route.path);
+    uniqueRoutes.push(route);
+  }
 
   await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, xml, 'utf8');
+  let chunkOutputs: string[] | undefined;
+
+  if (uniqueRoutes.length > maxUrls) {
+    chunkOutputs = [];
+    const baseName = basename(output).replace(/\.xml$/i, '');
+    const indexEntries: string[] = [];
+
+    for (let index = 0; index < uniqueRoutes.length; index += maxUrls) {
+      const chunkNumber = Math.floor(index / maxUrls) + 1;
+      const chunkFileName = `${baseName}-${chunkNumber}.xml`;
+      const chunkPath = join(dirname(output), chunkFileName);
+      const chunkRoutes = uniqueRoutes.slice(index, index + maxUrls);
+      const chunkXml = generateSitemap({
+        siteUrl,
+        routes: chunkRoutes,
+        ...(stylesheetHref ? { stylesheet: stylesheetHref } : {}),
+      });
+      await writeFile(chunkPath, chunkXml, 'utf8');
+      chunkOutputs.push(chunkPath);
+      indexEntries.push(toAbsoluteUrl(siteUrl, `/${chunkFileName}`));
+    }
+
+    const indexXml = generateSitemapIndex({
+      sitemaps: indexEntries,
+      ...(stylesheetHref ? { stylesheet: stylesheetHref } : {}),
+    });
+    await writeFile(output, indexXml, 'utf8');
+  } else {
+    const xml = generateSitemap({
+      siteUrl: options.siteUrl,
+      routes: uniqueRoutes,
+      ...(stylesheetHref ? { stylesheet: stylesheetHref } : {}),
+    });
+    await writeFile(output, xml, 'utf8');
+  }
+
   if (stylesheetOutput) {
     await mkdir(dirname(stylesheetOutput), { recursive: true });
     await writeFile(
@@ -138,8 +209,9 @@ export async function writeSitemap(options: WriteSitemapOptions): Promise<WriteS
 
   return {
     output,
-    urlCount: countUrls(xml),
+    urlCount: uniqueRoutes.length,
     ...(stylesheetOutput ? { stylesheetOutput } : {}),
+    ...(chunkOutputs ? { chunkOutputs } : {}),
   };
 }
 

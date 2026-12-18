@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/@angular-devkit/architect/src/builders-schema.json",
+  "builders": {
+    "build": {
+      "implementation": "./dist/cjs/angular-builder.js",
+      "schema": "./src/builder-schema.json",
+      "description": "Run ngx-seo-kit generation and validation before executing the Angular application build target."
+    }
+  }
+}

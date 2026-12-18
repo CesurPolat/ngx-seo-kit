@@ -24,6 +24,8 @@ export interface SitemapOptions {
   stylesheet?: boolean | SitemapStylesheetOptions;
   exclude?: string[];
   output?: string;
+  /** Maximum URLs per sitemap file before splitting into a sitemap index (default: 50000). */
+  maxUrlsPerSitemap?: number;
 }
 
 export interface SitemapStylesheetOptions {
@@ -42,15 +44,27 @@ export interface GenerateSitemapOptions {
   stylesheet?: string;
 }
 
+export interface GenerateSitemapIndexEntry {
+  loc: string;
+  lastmod?: string | Date;
+}
+
+export interface GenerateSitemapIndexOptions {
+  sitemaps: ReadonlyArray<string | GenerateSitemapIndexEntry>;
+  stylesheet?: string;
+}
+
 export interface WriteSitemapOptions extends Omit<GenerateSitemapOptions, 'stylesheet'> {
   output: string;
   stylesheet?: boolean | SitemapStylesheetOptions;
+  maxUrlsPerSitemap?: number;
 }
 
 export interface WriteSitemapResult {
   output: string;
   urlCount: number;
   stylesheetOutput?: string;
+  chunkOutputs?: string[];
 }
 
 export interface RobotsTxtGroup {

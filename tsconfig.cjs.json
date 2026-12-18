@@ -12,6 +12,7 @@
     "src/index.ts",
     "src/browser.ts",
     "src/angular.ts",
+    "src/angular-builder.ts",
     "src/angular-shims.d.ts"
   ]
 }

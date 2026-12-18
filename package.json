@@ -22,6 +22,7 @@
   "bin": {
     "ngx-seo-kit": "./dist/src/cli.js"
   },
+  "builders": "./builders.json",
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",
@@ -43,6 +44,8 @@
   "files": [
     "dist/src",
     "dist/cjs",
+    "builders.json",
+    "src/builder-schema.json",
     "docs",
     "skills",
     "seo.config.example.ts",
@@ -55,7 +58,7 @@
     "docs:dev": "vitepress dev docs-src",
     "docs:build": "vitepress build docs-src",
     "docs:preview": "vitepress preview docs-src",
-    "test": "npm run build && node --test dist/test/sitemap.test.js dist/test/analytics.test.js dist/test/metadata.test.js dist/test/metadata-runtime.test.js dist/test/json-ld.test.js dist/test/seo-build.test.js dist/test/seo-check.test.js dist/test/audit.test.js dist/test/mcp.test.js dist/test/route-export.test.js",
+    "test": "npm run build && node --test dist/test/sitemap.test.js dist/test/analytics.test.js dist/test/metadata.test.js dist/test/metadata-runtime.test.js dist/test/json-ld.test.js dist/test/seo-build.test.js dist/test/seo-check.test.js dist/test/audit.test.js dist/test/mcp.test.js dist/test/seo-05.test.js dist/test/route-export.test.js",
     "prepack": "npm test"
   },
   "devDependencies": {
