@@ -103,15 +103,15 @@ export function validateAbsoluteHttpUrl(value: string): true | string {
   }
 }
 
-export async function runAnalyticsSetupFromAnswers(options: CliOptions, answers: Record<string, unknown>): Promise<void> {
+export async function runAnalyticsSetupFromAnswers(options: CliOptions, answers: Record<string, unknown>) {
   const tagId = readAnswer(answers, 'tagId');
   const index = readAnswer(answers, 'index', false);
   const result = await installGoogleTag({ tagId, ...(index ? { index } : options.index ? { index: options.index } : {}) });
   const labels = { added: 'installed', updated: 'updated', unchanged: 'already configured' } as const;
-  printCompletion(`Google Analytics ${labels[result.action]}: ${result.tagId}`, [`Index: ${result.index}`]);
+  return printCompletion(`Google Analytics ${labels[result.action]}: ${result.tagId}`, [`Index: ${result.index}`]);
 }
 
-export async function runMetadataSetupFromAnswers(options: CliOptions, answers: Record<string, unknown>): Promise<void> {
+export async function runMetadataSetupFromAnswers(options: CliOptions, answers: Record<string, unknown>) {
   const url = readAnswer(answers, 'url');
   const title = readAnswer(answers, 'title');
   const description = readAnswer(answers, 'description');
@@ -132,7 +132,7 @@ export async function runMetadataSetupFromAnswers(options: CliOptions, answers: 
     ...(index ? { index } : options.index ? { index: options.index } : {}),
   });
   const labels = { added: 'installed', updated: 'updated', unchanged: 'already configured' } as const;
-  printCompletion(`Open Graph & Schema ${labels[result.action]}`, [`Index: ${result.index}`]);
+  return printCompletion(`Open Graph & Schema ${labels[result.action]}`, [`Index: ${result.index}`]);
 }
 
 function readAnswer(answers: Record<string, unknown>, name: string, required = true): string {

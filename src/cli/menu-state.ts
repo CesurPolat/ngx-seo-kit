@@ -41,6 +41,7 @@ export async function menuState(options: CliOptions, path?: string, root = proce
   const generated = await fileExists(resolve(root,typeof output === 'string' ? output : 'public/sitemap.xml'));
   return {
     configured, config, skill, mcp,
+    tagId: html.match(/googletagmanager\.com\/gtag\/js\?id=(G-[A-Z0-9]+)/i)?.[1],
     generate: generated ? 'Regenerate SEO files' : 'Generate SEO files',
     analytics: /ngx-seo-kit:google-tag:start|googletagmanager\.com\/gtag\/js/i.test(html)
       ? 'Manage Google Analytics' : 'Set up Google Analytics',

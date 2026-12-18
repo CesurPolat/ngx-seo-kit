@@ -61,12 +61,14 @@ export function printPackageUpdateNotice(packageUpdate: PackageUpdate | undefine
 export async function updatePackage(
   packageUpdate: PackageUpdate | undefined,
   force = false,
+  relaunch = true,
 ): Promise<void> {
   if (!packageUpdate && !force) return;
   const currentVersion = packageUpdate?.currentVersion ?? (await readPackageVersion());
   const targetVersion = packageUpdate?.latestVersion ?? 'latest';
   console.log(`\nUpdating ngx-seo-kit ${currentVersion} â†’ ${targetVersion}...\n`);
   await installDevDependency('ngx-seo-kit@latest');
+  if (!relaunch) return;
   console.log(`\n[ok] Updated ngx-seo-kit to ${targetVersion}. Starting it now...\n`);
   await runLatestPackage();
 }

@@ -15,7 +15,12 @@ export function assertInteractiveTerminal(): void {
   }
 }
 
-export function printCompletion(title: string, details: readonly string[] = []): void {
+export interface CommandResult {
+  title: string;
+  details: readonly string[];
+}
+
+export function printCompletion(title: string, details: readonly string[] = []): CommandResult {
   const color = process.stdout.isTTY && !('NO_COLOR' in process.env);
   const green = color ? '\u001b[38;2;34;197;94m' : '';
   const cyan = color ? '\u001b[38;2;34;211;238m' : '';
@@ -26,6 +31,7 @@ export function printCompletion(title: string, details: readonly string[] = []):
   for (const detail of details) {
     console.log(`  ${detail}`);
   }
+  return { title, details };
 }
 
 export async function waitForKeypress(): Promise<void> {

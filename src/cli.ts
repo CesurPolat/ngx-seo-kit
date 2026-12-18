@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import type { CommandResult } from './cli/terminal.js';
 import type { AuditReport } from './audit/types.js';
 import confirm from '@inquirer/confirm';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -18,6 +19,7 @@ import { runGuiFlow } from './cli/gui.js';
 import { runMainMenu } from './cli/menu.js';
 import { parseArguments, printHelp, type CliOptions } from './cli/options.js';
 import {
+  type PackageUpdate,
   findPackageUpdate,
   offerLocalInstallation,
   printPackageUpdateNotice,
@@ -34,7 +36,7 @@ import {
 } from './cli/terminal.js';
 import { writeSitemap } from './sitemap-generation/index.js';
 import { writeRobotsTxt } from './sitemap-generation/robots.js';
-import { getProjectStatus } from './project-status/index.js';
+import { angularStatus } from './cli/command-results.js';
 import { runSeoBuild } from './seo-build.js';
 import { runSeoCheck } from './seo-check.js';
 import { formatAuditReport, runSeoAudit, submitIndexNow } from './audit/index.js';
@@ -92,8 +94,7 @@ async function main(): Promise<void> {
     try {
       await runGuiFlow(options, packageUpdate, async (command, answers) => {
         if (command === 'update') {
-          await updatePackage(packageUpdate);
-          return;
+          return updateFromBrowser(packageUpdate);
         }
         if (command === 'version') {
           console.log(await readPackageVersion());
@@ -118,8 +119,17 @@ async function main(): Promise<void> {
   await runInteractiveMenu(packageUpdate, options, requestedConfigPath);
 }
 
+async function updateFromBrowser(update: PackageUpdate | undefined): Promise<CommandResult> {
+  if (!update) throw Error('No available update.');
+  await updatePackage(update, false, false);
+  return { title: 'Package updated', details: [
+    'Installed: ngx-seo-kit ' + update.latestVersion,
+    'Next step: Exit and run npx ngx-seo-kit --gui to load the new version.',
+  ] };
+}
+
 async function runInteractiveMenu(
-  packageUpdate: Awaited<ReturnType<typeof findPackageUpdate>>,
+  packageUpdate: PackageUpdate | undefined,
   options: CliOptions,
   requestedConfigPath?: string,
 ): Promise<void> {
@@ -134,8 +144,7 @@ async function runInteractiveMenu(
       if (action === 'gui') {
         await runGuiFlow(options, packageUpdate, async (command, answers) => {
           if (command === 'update') {
-            await updatePackage(packageUpdate);
-            return;
+            return updateFromBrowser(packageUpdate);
           }
           if (command === 'version') {
             console.log(await readPackageVersion());
@@ -170,7 +179,7 @@ async function runCommand(
   command: Exclude<NonNullable<CliOptions['command']>, 'update' | 'version'>,
   options: CliOptions,
   requestedConfigPath?: string,
-): Promise<void | string | AuditReport> {
+): Promise<void | CommandResult | AuditReport> {
   if (command === 'hook') {
     if (isInteractiveTerminal() && !options.json) {
       const approved = await confirm({
@@ -212,7 +221,11 @@ async function runCommand(
       console.log('\nCodex CLI (~/.codex/config.toml):');
       console.log(result.codexConfigToml);
     }
-    return;
+    return { title: 'Agent skill and MCP configuration', details: [
+      'Skill file: ' + result.skillPath,
+      'MCP JSON: ' + result.mcpConfigJson,
+      'Codex TOML: ' + result.codexConfigToml,
+    ] };
   }
   if (command === 'indexnow') {
     if (!options.url || !options.key) {
@@ -283,17 +296,16 @@ async function runCommand(
       ...(options.output ? { output: options.output } : {}),
       ...(options.strict ? { strict: true } : {}),
     });
-    if (options.json) {
-      console.log(JSON.stringify(report, null, 2));
-    } else {
-      printCompletion(report.passed ? 'SEO check passed' : 'SEO check failed', [
-        `Routes: ${report.routeCount}`,
-        ...report.warnings.map((warning) => `Warning: ${warning}`),
-        ...report.errors.map((error) => `Error: ${error}`),
-      ]);
-    }
+    const title = report.passed ? 'SEO check passed' : 'SEO check failed';
+    const details = [
+      `Routes: ${report.routeCount}`,
+      ...report.warnings.map((warning) => `Warning: ${warning}`),
+      ...report.errors.map((error) => `Error: ${error}`),
+    ];
     if (!report.passed) process.exitCode = 1;
-    return;
+    if (options.json) console.log(JSON.stringify(report, null, 2));
+    else printCompletion(title, details);
+    return { title, details };
   }
   if (command === 'build') {
     const report = await runSeoBuild({
@@ -302,49 +314,34 @@ async function runCommand(
       ...(options.angular ? { angular: true } : {}),
       ...(options.strict ? { strict: true } : {}),
     });
-    if (options.json) {
-      console.log(JSON.stringify(report, null, 2));
-    } else {
-      printCompletion(report.passed ? 'SEO build completed' : 'SEO build failed', [
-        `Routes: ${report.routeCount}`,
-        ...(report.generatedFiles.length > 0 ? [`Generated: ${report.generatedFiles.join(', ')}`] : []),
-        ...report.warnings.map((warning) => `Warning: ${warning}`),
-        ...report.errors.map((error) => `Error: ${error}`),
-      ]);
-    }
+    const title = report.passed ? 'SEO build completed' : 'SEO build failed';
+    const details = [
+      `Routes: ${report.routeCount}`,
+      ...(report.generatedFiles.length > 0 ? [`Generated: ${report.generatedFiles.join(', ')}`] : []),
+      ...report.warnings.map((warning) => `Warning: ${warning}`),
+      ...report.errors.map((error) => `Error: ${error}`),
+    ];
     if (!report.passed) process.exitCode = 1;
-    return report.passed ? 'SEO build completed.' : 'SEO build failed.';
+    if (options.json) console.log(JSON.stringify(report, null, 2));
+    else printCompletion(title, details);
+    return { title, details };
   }
   if (command === 'analytics') {
     if (options.guiAnswers) {
-      await runAnalyticsSetupFromAnswers(options, options.guiAnswers);
-      return;
+      return runAnalyticsSetupFromAnswers(options, options.guiAnswers);
     }
     await runAnalyticsSetup(options);
     return;
   }
   if (command === 'metadata') {
     if (options.guiAnswers) {
-      await runMetadataSetupFromAnswers(options, options.guiAnswers);
-      return;
+      return runMetadataSetupFromAnswers(options, options.guiAnswers);
     }
     await runMetadataSetup(options);
     return;
   }
   if (command === 'status') {
-    const status = await getProjectStatus();
-    printCompletion('Angular project status', [
-      `Angular: ${status.angularVersion ?? 'not detected'}`,
-      `Angular CLI: ${status.cliVersion ?? 'not detected'}`,
-      `Rendering: ${status.rendering}`,
-      `SSR: ${status.ssr ? 'enabled' : 'disabled'}`,
-      `Prerender: ${status.prerender ? 'enabled' : 'disabled'}`,
-      ...(status.ssrSignals.length > 0 ? [`SSR detected by: ${status.ssrSignals.join(', ')}`] : []),
-      ...(status.prerenderSignals.length > 0 ? [`Prerender detected by: ${status.prerenderSignals.join(', ')}`] : []),
-      `Projects: ${status.projects.length > 0 ? status.projects.join(', ') : 'not detected'}`,
-      `Targets: ${status.targets.length > 0 ? status.targets.join(', ') : 'not detected'}`,
-    ]);
-    return 'Angular ' + (status.angularVersion ?? 'not detected') + ' / ' + status.rendering + '.';
+    return angularStatus();
   }
 
   let configPath: string;
@@ -384,7 +381,7 @@ async function runCommand(
   if (routes.length === 0) {
     if (configCreated) {
       console.log('\nConfig was created without routes; add sitemap.routes before generating the sitemap.');
-      return;
+      return { title: 'SEO configuration created', details: ['Config: ' + configPath, 'Next step: Add sitemap.routes before generating files.'] };
     }
     throw new Error('No routes were configured. Add explicit URLs to sitemap.routes.');
   }
@@ -402,6 +399,7 @@ async function runCommand(
     output,
   });
   const generatedFiles = [`Sitemap: ${result.output} (${result.urlCount} URLs)`];
+  for (const chunk of result.chunkOutputs ?? []) generatedFiles.push('Sitemap chunk: ' + chunk);
   if (result.stylesheetOutput) generatedFiles.push(`Stylesheet: ${result.stylesheetOutput}`);
 
   if (config.robots !== false) {
@@ -416,7 +414,7 @@ async function runCommand(
     });
     generatedFiles.push(`Robots.txt: ${robotsResult.output}`);
   }
-  printCompletion('SEO files generated', generatedFiles);
+  return printCompletion('SEO files generated', generatedFiles);
 }
 
 function isSetupCancellation(error: unknown): boolean {
