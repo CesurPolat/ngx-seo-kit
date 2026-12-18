@@ -38,6 +38,10 @@ import { runSeoCheck } from './seo-check.js';
 import { formatAuditReport, runSeoAudit, submitIndexNow } from './audit/index.js';
 import { startMcpStdioServer } from './mcp/index.js';
 import { installAgentSkill } from './cli/skill-install.js';
+import {
+  confirmExternalAuditRequirements,
+  promptInteractiveAuditOptions,
+} from './cli/audit-prompts.js';
 
 const DEFAULT_CONFIG_FILE = 'seo.config.ts';
 
@@ -206,18 +210,25 @@ async function runCommand(
     return;
   }
   if (command === 'audit') {
-    const report = await runSeoAudit({
-      ...(options.dir ? { dir: options.dir } : {}),
-      ...(options.url ? { url: options.url } : {}),
-      ...(options.minScore !== undefined ? { minScore: options.minScore } : {}),
-      ...(options.strict ? { strict: true } : {}),
-      ...(options.psi ? { psi: true } : {}),
-      ...(options.psiKey ? { psiKey: options.psiKey } : {}),
-      ...(options.lighthouse ? { lighthouse: true } : {}),
-      ...(options.unlighthouse ? { unlighthouse: true } : {}),
-      ...(options.baseline ? { baseline: true } : {}),
-      ...(options.compare ? { compare: true } : {}),
-    });
+    const rawOptions =
+      !options.dir && !options.url && isInteractiveTerminal() && !options.json
+        ? await promptInteractiveAuditOptions()
+        : await confirmExternalAuditRequirements(
+            {
+              ...(options.dir ? { dir: options.dir } : {}),
+              ...(options.url ? { url: options.url } : {}),
+              ...(options.minScore !== undefined ? { minScore: options.minScore } : {}),
+              ...(options.strict ? { strict: true } : {}),
+              ...(options.psi ? { psi: true } : {}),
+              ...(options.psiKey ? { psiKey: options.psiKey } : {}),
+              ...(options.lighthouse ? { lighthouse: true } : {}),
+              ...(options.unlighthouse ? { unlighthouse: true } : {}),
+              ...(options.baseline ? { baseline: true } : {}),
+              ...(options.compare ? { compare: true } : {}),
+            },
+            Boolean(options.json),
+          );
+    const report = await runSeoAudit(rawOptions);
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {

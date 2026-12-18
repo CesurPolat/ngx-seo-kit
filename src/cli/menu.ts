@@ -5,6 +5,8 @@ import type { PackageUpdate } from './package-manager.js';
 export type MenuAction =
   | 'gui'
   | 'generate'
+  | 'audit'
+  | 'skill'
   | 'analytics'
   | 'metadata'
   | 'status'
@@ -25,6 +27,16 @@ export async function runMainMenu(packageUpdate: PackageUpdate | undefined): Pro
         name: 'Generate SEO files (sitemap.xml, robots.txt, etc.)',
         value: 'generate',
         description: 'Create search-engine files from your config. Direct command: npx ngx-seo-kit generate',
+      },
+      {
+        name: 'Run SEO & Performance Audit (score 0-100)',
+        value: 'audit',
+        description: 'Audit build output (--dir) or live URL (--url) with optional Lighthouse/PSI & SEO Drift.',
+      },
+      {
+        name: 'Install AI Agent Skill & MCP Config',
+        value: 'skill',
+        description: 'Install .agents/skills/ngx-seo-kit/SKILL.md and print Antigravity/Codex MCP snippets.',
       },
       {
         name: 'Set up Google Analytics',
