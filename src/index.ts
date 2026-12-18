@@ -33,6 +33,25 @@ export type {
   InspectedImage,
   RobotsAnalysis,
 } from './audit/index.js';
+export {
+  callMcpTool,
+  confinePath,
+  handleMcpRequest,
+  MCP_RESOURCE_DEFINITIONS,
+  MCP_TOOL_DEFINITIONS,
+  readMcpResource,
+  startMcpStdioServer,
+} from './mcp/index.js';
+export type {
+  JsonRpcErrorResponse,
+  JsonRpcRequest,
+  JsonRpcResponse,
+  JsonRpcSuccessResponse,
+  McpResourceDefinition,
+  McpServerOptions,
+  McpToolCallResult,
+  McpToolDefinition,
+} from './mcp/index.js';
 export { getProjectStatus } from './project-status/index.js';
 export type { AngularProjectStatus, AngularRenderingMode } from './project-status/index.js';
 export {

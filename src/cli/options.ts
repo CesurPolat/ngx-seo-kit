@@ -1,4 +1,4 @@
-export type Command = 'generate' | 'build' | 'check' | 'audit' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
+export type Command = 'generate' | 'build' | 'check' | 'audit' | 'mcp' | 'skill' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
 
 export interface CliOptions {
   command?: Command;
@@ -38,6 +38,8 @@ export function parseArguments(args: string[]): CliOptions {
       argument === 'build' ||
       argument === 'check' ||
       argument === 'audit' ||
+      argument === 'mcp' ||
+      argument === 'skill' ||
       argument === 'init' ||
       argument === 'analytics' ||
       argument === 'metadata' ||
@@ -145,6 +147,8 @@ Usage:
   npx ngx-seo-kit build [options]
   npx ngx-seo-kit check [options]
   npx ngx-seo-kit audit [options]
+  npx ngx-seo-kit mcp
+  npx ngx-seo-kit skill [options]
   npx ngx-seo-kit init [options]
   npx ngx-seo-kit analytics [options]
   npx ngx-seo-kit metadata [options]
@@ -158,6 +162,8 @@ Commands:
   build                Generate and validate SEO files; use --angular for ng build.
   check                Validate SEO config, metadata and JSON-LD without writing files.
   audit                Score build output (--dir) or live site (--url) across SEO, performance, GEO and security.
+  mcp                  Start the stdio MCP server for AI agents (Antigravity, Codex, Claude Code, Cursor).
+  skill                Install .agents/skills/ngx-seo-kit/SKILL.md and print MCP client config snippets.
   init                 Create a config through the guided setup.
   analytics            Install Google Analytics in an Angular index file.
   metadata             Install Open Graph and Schema.org metadata.
@@ -204,5 +210,7 @@ Examples:
   npx ngx-seo-kit check --strict --json
   npx ngx-seo-kit audit --dir docs
   npx ngx-seo-kit audit --url https://example.com --min-score 80 --json
+  npx ngx-seo-kit mcp
+  npx ngx-seo-kit skill
 `);
 }

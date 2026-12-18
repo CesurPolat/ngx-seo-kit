@@ -36,6 +36,8 @@ import { getProjectStatus } from './project-status/index.js';
 import { runSeoBuild } from './seo-build.js';
 import { runSeoCheck } from './seo-check.js';
 import { formatAuditReport, runSeoAudit } from './audit/index.js';
+import { startMcpStdioServer } from './mcp/index.js';
+import { installAgentSkill } from './cli/skill-install.js';
 
 const DEFAULT_CONFIG_FILE = 'seo.config.ts';
 
@@ -52,6 +54,14 @@ async function main(): Promise<void> {
   }
   if (options.command === 'update') {
     await updatePackage(undefined, true);
+    return;
+  }
+  if (options.command === 'mcp') {
+    const version = await readPackageVersion();
+    await startMcpStdioServer({
+      cwd: options.dir ? resolve(options.dir) : process.cwd(),
+      version,
+    });
     return;
   }
 
@@ -147,6 +157,23 @@ async function runCommand(
   options: CliOptions,
   requestedConfigPath?: string,
 ): Promise<void> {
+  if (command === 'skill') {
+    const result = await installAgentSkill({
+      ...(options.dir ? { targetDir: options.dir } : {}),
+    });
+    if (options.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      printCompletion('Agent skill installed', [
+        `SKILL.md: ${result.skillPath}`,
+      ]);
+      console.log('\nAntigravity / Claude Code / Cursor (mcp_config.json):');
+      console.log(result.mcpConfigJson);
+      console.log('\nCodex CLI (~/.codex/config.toml):');
+      console.log(result.codexConfigToml);
+    }
+    return;
+  }
   if (command === 'audit') {
     const report = await runSeoAudit({
       ...(options.dir ? { dir: options.dir } : {}),
