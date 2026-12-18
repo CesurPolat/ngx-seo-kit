@@ -1,4 +1,4 @@
-export type Command = 'generate' | 'build' | 'check' | 'audit' | 'mcp' | 'skill' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
+export type Command = 'generate' | 'build' | 'check' | 'audit' | 'indexnow' | 'mcp' | 'skill' | 'init' | 'analytics' | 'metadata' | 'status' | 'update' | 'version';
 
 export interface CliOptions {
   command?: Command;
@@ -6,6 +6,14 @@ export interface CliOptions {
   output?: string;
   dir?: string;
   minScore?: number;
+  psi?: boolean;
+  psiKey?: string;
+  lighthouse?: boolean;
+  unlighthouse?: boolean;
+  baseline?: boolean;
+  compare?: boolean;
+  key?: string;
+  dryRun?: boolean;
   tagId?: string;
   index?: string;
   title?: string;
@@ -38,6 +46,7 @@ export function parseArguments(args: string[]): CliOptions {
       argument === 'build' ||
       argument === 'check' ||
       argument === 'audit' ||
+      argument === 'indexnow' ||
       argument === 'mcp' ||
       argument === 'skill' ||
       argument === 'init' ||
@@ -88,6 +97,30 @@ export function parseArguments(args: string[]): CliOptions {
       options.gui = true;
       continue;
     }
+    if (argument === '--psi') {
+      options.psi = true;
+      continue;
+    }
+    if (argument === '--lighthouse') {
+      options.lighthouse = true;
+      continue;
+    }
+    if (argument === '--unlighthouse') {
+      options.unlighthouse = true;
+      continue;
+    }
+    if (argument === '--baseline') {
+      options.baseline = true;
+      continue;
+    }
+    if (argument === '--compare') {
+      options.compare = true;
+      continue;
+    }
+    if (argument === '--dry-run') {
+      options.dryRun = true;
+      continue;
+    }
 
     if (argument === '--min-score') {
       const raw = readOptionValue(args, ++index, argument);
@@ -106,6 +139,8 @@ export function parseArguments(args: string[]): CliOptions {
       '-o': 'output',
       '--dir': 'dir',
       '-d': 'dir',
+      '--psi-key': 'psiKey',
+      '--key': 'key',
       '--tag-id': 'tagId',
       '--index': 'index',
       '--title': 'title',
@@ -162,6 +197,7 @@ Commands:
   build                Generate and validate SEO files; use --angular for ng build.
   check                Validate SEO config, metadata and JSON-LD without writing files.
   audit                Score build output (--dir) or live site (--url) across SEO, performance, GEO and security.
+  indexnow             Submit URL(s) to IndexNow (Bing, Yandex, Copilot) with optional --dry-run.
   mcp                  Start the stdio MCP server for AI agents (Antigravity, Codex, Claude Code, Cursor).
   skill                Install .agents/skills/ngx-seo-kit/SKILL.md and print MCP client config snippets.
   init                 Create a config through the guided setup.

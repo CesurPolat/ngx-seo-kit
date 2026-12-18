@@ -104,6 +104,9 @@ export interface AuditAssetSummary {
   contentEncoding?: string;
 }
 
+import type { SeoDriftComparison } from './drift.js';
+import type { CrUxFieldMetrics, LabPerformanceMetrics } from './performance-bridge.js';
+
 export interface AuditOptions {
   cwd?: string;
   dir?: string;
@@ -111,6 +114,13 @@ export interface AuditOptions {
   minScore?: number;
   strict?: boolean;
   timeoutMs?: number;
+  psi?: boolean;
+  psiKey?: string;
+  lighthouse?: boolean;
+  unlighthouse?: boolean;
+  baseline?: boolean;
+  compare?: boolean;
+  baselinePath?: string;
 }
 
 export interface AuditReport {
@@ -125,5 +135,9 @@ export interface AuditReport {
   findings: AuditFinding[];
   robots?: RobotsAnalysis;
   summary: AuditAssetSummary;
-  cwvFieldData: 'not_measured';
+  cwvFieldData: 'not_measured' | CrUxFieldMetrics;
+  labPerformance?: LabPerformanceMetrics;
+  performanceBridgeError?: string;
+  baselineSavedPath?: string;
+  drift?: SeoDriftComparison;
 }

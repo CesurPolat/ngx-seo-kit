@@ -44,6 +44,11 @@ export const MCP_TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
         url: { type: 'string', description: 'Live https:// or http:// URL to audit.' },
         minScore: { type: 'number', description: 'Minimum passing score (0-100, default 70).' },
         strict: { type: 'boolean', description: 'Fail on high severity findings as well as critical.' },
+        psi: { type: 'boolean', description: 'Fetch Google PageSpeed Insights + CrUX field CWV (live url only).' },
+        lighthouse: { type: 'boolean', description: 'Run local Lighthouse lab audit (live url only).' },
+        unlighthouse: { type: 'boolean', description: 'Run local Unlighthouse multi-page lab audit (live url only).' },
+        baseline: { type: 'boolean', description: 'Save current audit snapshot as .ngx-seo-baseline.json.' },
+        compare: { type: 'boolean', description: 'Compare current audit against .ngx-seo-baseline.json for SEO drift.' },
       },
     },
   },
@@ -128,6 +133,11 @@ export async function callMcpTool(
         ...(url ? { url } : {}),
         ...(minScore !== undefined ? { minScore } : {}),
         ...(args.strict === true ? { strict: true } : {}),
+        ...(args.psi === true ? { psi: true } : {}),
+        ...(args.lighthouse === true ? { lighthouse: true } : {}),
+        ...(args.unlighthouse === true ? { unlighthouse: true } : {}),
+        ...(args.baseline === true ? { baseline: true } : {}),
+        ...(args.compare === true ? { compare: true } : {}),
       });
       return {
         content: [

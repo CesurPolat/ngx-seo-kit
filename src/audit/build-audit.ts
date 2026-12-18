@@ -2,9 +2,16 @@ import { access, readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { runCrawlAndIndexChecks } from './checks/crawl-index.js';
+import { runDeepSeoChecks } from './checks/deep-seo.js';
 import { runMetaAndSchemaChecks } from './checks/meta-schema.js';
 import { runOnPageGeoSecurityChecks } from './checks/onpage-geo-security.js';
 import { runRenderAndPerfChecks } from './checks/render-perf.js';
+import {
+  buildDriftSnapshot,
+  compareDriftBaseline,
+  DEFAULT_BASELINE_FILE,
+  saveDriftBaseline,
+} from './drift.js';
 import { parseHtmlDocument } from './html-parser.js';
 import { inspectImageFile } from './image-inspector.js';
 import { analyzeRobotsTxt } from './robots-analyzer.js';
@@ -88,6 +95,7 @@ export async function runBuildAudit(options: AuditOptions): Promise<AuditReport>
   }
 
   let totalCssBytes = doc.inlineStyleBytes;
+  const cssContents: string[] = [];
   for (const link of doc.links) {
     if (!link.rel.includes('stylesheet') || !link.href) continue;
     const localPath = resolveLocalAssetPath(dir, link.href);
@@ -95,10 +103,22 @@ export async function runBuildAudit(options: AuditOptions): Promise<AuditReport>
     try {
       const buf = await readFile(localPath);
       totalCssBytes += buf.byteLength;
+      cssContents.push(buf.toString('utf8'));
     } catch {
       // Ignore unreadable stylesheet
     }
   }
+
+  const hasIndexNowKey = await detectIndexNowKeyFile(dir);
+  const deepFindings = await runDeepSeoChecks({
+    mode: 'build',
+    rawHtml: html,
+    doc,
+    inspectedImages,
+    cssContents,
+    ...(sitemapXml !== undefined ? { sitemapXml } : {}),
+    hasIndexNowKey,
+  });
 
   const findings: AuditFinding[] = sortFindings([
     ...runCrawlAndIndexChecks({
@@ -122,6 +142,7 @@ export async function runBuildAudit(options: AuditOptions): Promise<AuditReport>
       robots,
       hasLlmsTxt,
     }),
+    ...deepFindings,
   ]);
 
   const { categories, score, grade } = scoreCategories(findings, BUILD_MEASURED_CATEGORIES);
@@ -151,7 +172,7 @@ export async function runBuildAudit(options: AuditOptions): Promise<AuditReport>
       ...(img.htmlWidth && img.htmlHeight ? { html: `${img.htmlWidth}x${img.htmlHeight}` } : {}),
     }));
 
-  return {
+  const report: AuditReport = {
     mode: 'build',
     target: dir,
     passed,
@@ -173,6 +194,29 @@ export async function runBuildAudit(options: AuditOptions): Promise<AuditReport>
     },
     cwvFieldData: 'not_measured',
   };
+
+  const baselineFile = resolve(cwd, options.baselinePath ?? DEFAULT_BASELINE_FILE);
+  if (options.compare) {
+    const snapshot = buildDriftSnapshot(report, doc);
+    report.drift = await compareDriftBaseline(snapshot, baselineFile);
+  }
+  if (options.baseline) {
+    const snapshot = buildDriftSnapshot(report, doc);
+    report.baselineSavedPath = await saveDriftBaseline(snapshot, baselineFile);
+  }
+
+  return report;
+}
+
+async function detectIndexNowKeyFile(dir: string): Promise<boolean> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile() || !/^[a-zA-Z0-9-]{8,128}\.txt$/.test(entry.name)) continue;
+    const key = entry.name.slice(0, -4);
+    const body = (await readOptionalText(join(dir, entry.name)))?.trim();
+    if (body === key) return true;
+  }
+  return false;
 }
 
 async function detectBuildDir(cwd: string): Promise<string> {

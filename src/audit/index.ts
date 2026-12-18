@@ -7,6 +7,30 @@ export { parseHtmlDocument } from './html-parser.js';
 export { inspectImageFile, parseImageDimensions } from './image-inspector.js';
 export { analyzeRobotsTxt } from './robots-analyzer.js';
 export { createFinding, scoreCategories, scoreToGrade } from './scoring.js';
+export {
+  buildDriftSnapshot,
+  compareDriftBaseline,
+  DEFAULT_BASELINE_FILE,
+  saveDriftBaseline,
+  type SeoDriftComparison,
+  type SeoDriftDiffItem,
+  type SeoDriftSnapshot,
+} from './drift.js';
+export {
+  parsePsiPayload,
+  runLocalLighthouse,
+  runPageSpeedInsights,
+  type CrUxFieldMetrics,
+  type ExternalPerformanceResult,
+  type LabPerformanceMetrics,
+} from './performance-bridge.js';
+export {
+  buildIndexNowPayload,
+  submitIndexNow,
+  type IndexNowOptions,
+  type IndexNowPayload,
+  type IndexNowResult,
+} from './indexnow.js';
 export type {
   AuditAssetSummary,
   AuditCategoryId,

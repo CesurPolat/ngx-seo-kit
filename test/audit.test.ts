@@ -7,9 +7,12 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import {
   analyzeRobotsTxt,
+  buildIndexNowPayload,
   formatAuditReport,
   parseImageDimensions,
+  parsePsiPayload,
   runSeoAudit,
+  submitIndexNow,
 } from '../src/index.js';
 
 const execFileAsync = promisify(execFile);
@@ -189,4 +192,137 @@ test('CLI audit command prints JSON report and honors --min-score exit code', as
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('deep F2 checks catch watermarks, generic filenames, duplicate images, layout animations, and Consent Mode v2', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ngx-seo-audit-deep-'));
+  try {
+    const identicalPng = makeFakePng(800, 600);
+    await mkdir(join(dir, 'media'), { recursive: true });
+    await writeFile(join(dir, 'media', 'IMG_0042.png'), identicalPng);
+    await writeFile(join(dir, 'media', 'copy.png'), identicalPng);
+    await writeFile(
+      join(dir, 'styles.css'),
+      '@font-face { font-family: Test; src: url(a.woff2); } @keyframes slide { from { top: 0; } to { top: 20px; } }',
+    );
+    await writeFile(
+      join(dir, 'index.html'),
+      `<!doctype html>
+<html lang="en">
+<head>
+  <title>Completely Different Page Name</title>
+  <link rel="stylesheet" href="styles.css">
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-12345678"></script>
+</head>
+<body>
+  <main>
+    <h1>MiBudsClient Earbuds</h1>
+    <p>Hello\u200Bworld! <a href="/more">click here</a></p>
+    <div onclick="go()">Tap</div>
+    <img src="media/IMG_0042.png" width="800" height="600" alt="photo">
+    <img src="media/copy.png" width="800" height="600" alt="copy">
+  </main>
+</body>
+</html>`,
+    );
+
+    const report = await runSeoAudit({ dir });
+    const codes = new Set(report.findings.map((f) => f.code));
+    assert.ok(codes.has('NON_SEMANTIC_INTERACTIVE_ELEMENTS'));
+    assert.ok(codes.has('IMG_GENERIC_FILENAME'));
+    assert.ok(codes.has('ANCHOR_TEXT_GENERIC'));
+    assert.ok(codes.has('INVISIBLE_UNICODE_WATERMARKS'));
+    assert.ok(codes.has('DUPLICATE_IMAGES_IN_BUILD'));
+    assert.ok(codes.has('FONT_DISPLAY_SWAP_MISSING'));
+    assert.ok(codes.has('CSS_LAYOUT_ANIMATION_CLS'));
+    assert.ok(codes.has('ANALYTICS_STACK_STATUS'));
+    assert.ok(codes.has('CONSENT_MODE_V2_MISSING_WITH_GA4'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('SEO Drift baseline and compare detect canonical and title regressions', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ngx-seo-audit-drift-'));
+  try {
+    const htmlPath = join(dir, 'index.html');
+    await writeFile(
+      htmlPath,
+      '<!doctype html><html lang="en"><head><title>Original Title</title><link rel="canonical" href="https://example.com/"></head><body><main><h1>Original Title</h1></main></body></html>',
+    );
+
+    const first = await runSeoAudit({ cwd: dir, dir, baseline: true });
+    assert.ok(first.baselineSavedPath);
+
+    await writeFile(
+      htmlPath,
+      '<!doctype html><html lang="en"><head><title>Changed Title</title><link rel="canonical" href="https://example.com/other"></head><body><main><h1>Changed Title</h1></main></body></html>',
+    );
+
+    const second = await runSeoAudit({ cwd: dir, dir, compare: true });
+    assert.ok(second.drift);
+    assert.ok(second.drift.regressions >= 2);
+    assert.ok(second.drift.items.some((i) => i.field === 'canonical' && i.severity === 'critical'));
+    assert.ok(second.drift.items.some((i) => i.field === 'title'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('parsePsiPayload extracts CrUX field CWV and Lighthouse lab scores', () => {
+  const result = parsePsiPayload({
+    lighthouseResult: {
+      categories: {
+        performance: { score: 0.92 },
+        accessibility: { score: 0.98 },
+        'best-practices': { score: 1 },
+        seo: { score: 0.95 },
+      },
+      audits: {
+        'largest-contentful-paint': { numericValue: 1850 },
+        'cumulative-layout-shift': { numericValue: 0.02 },
+        'total-blocking-time': { numericValue: 45 },
+        'unused-javascript': {
+          title: 'Reduce unused JavaScript',
+          score: 0.45,
+          scoreDisplayMode: 'numeric',
+          displayValue: 'Potential savings of 48 KiB',
+        },
+      },
+    },
+    loadingExperience: {
+      overall_category: 'AVERAGE',
+      metrics: {
+        LARGEST_CONTENTFUL_PAINT_MS: { percentile: 2900 },
+        INTERACTION_TO_NEXT_PAINT: { percentile: 240 },
+        CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: 5 },
+      },
+    },
+  });
+
+  assert.equal(result.lab?.performanceScore, 92);
+  assert.equal(result.lab?.diagnostics?.[0]?.id, 'unused-javascript');
+  assert.equal(result.field?.lcpMs, 2900);
+  assert.equal(result.field?.inpMs, 240);
+  assert.equal(result.field?.cls, 0.05);
+  assert.ok(result.findings.some((f) => f.code === 'CWV_FIELD_LCP_POOR'));
+  assert.ok(result.findings.some((f) => f.code === 'CWV_FIELD_INP_POOR'));
+});
+
+test('IndexNow builds valid payload and supports dry-run submission', async () => {
+  const payload = buildIndexNowPayload({
+    host: 'mibuds.cesurpolat.dev',
+    key: 'a1b2c3d4e5f6',
+    urls: ['https://mibuds.cesurpolat.dev/'],
+  });
+  assert.equal(payload.keyLocation, 'https://mibuds.cesurpolat.dev/a1b2c3d4e5f6.txt');
+
+  const dry = await submitIndexNow({
+    host: 'mibuds.cesurpolat.dev',
+    key: 'a1b2c3d4e5f6',
+    urls: ['https://mibuds.cesurpolat.dev/'],
+    dryRun: true,
+  });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.accepted, true);
 });

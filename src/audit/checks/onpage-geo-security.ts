@@ -210,7 +210,7 @@ export function runOnPageGeoSecurityChecks(ctx: OnPageGeoSecurityContext): Audit
           severity: 'critical',
           evidence: 'confirmed',
           message: `HTTP request returned ${status}${location ? ` -> ${location}` : ' without redirecting to HTTPS'}.`,
-          fix: 'Enable "Always Use HTTPS" (301/308 redirect from http:// to https://) in your CDN/host settings.',
+          fix: 'Enable "Always Use HTTPS" (301/308 redirect from http:// to https://). Cloudflare: SSL/TLS -> Edge Certificates -> Always Use HTTPS.',
           risk: 2,
         }),
       );
@@ -294,7 +294,7 @@ export function runOnPageGeoSecurityChecks(ctx: OnPageGeoSecurityContext): Audit
           severity: 'medium',
           evidence: 'best-practice',
           message: `Missing ${missingHeaders.length}/6 security headers: ${missingHeaders.join(', ')}.`,
-          fix: 'Add HSTS, CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and Permissions-Policy via CDN/server headers.',
+          fix: 'Add HSTS, CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and Permissions-Policy. Cloudflare: Rules -> Transform Rules -> Modify Response Header (or SSL/TLS -> Edge Certificates -> HSTS).',
         }),
       );
     }

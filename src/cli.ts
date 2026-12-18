@@ -35,7 +35,7 @@ import { writeRobotsTxt } from './sitemap-generation/robots.js';
 import { getProjectStatus } from './project-status/index.js';
 import { runSeoBuild } from './seo-build.js';
 import { runSeoCheck } from './seo-check.js';
-import { formatAuditReport, runSeoAudit } from './audit/index.js';
+import { formatAuditReport, runSeoAudit, submitIndexNow } from './audit/index.js';
 import { startMcpStdioServer } from './mcp/index.js';
 import { installAgentSkill } from './cli/skill-install.js';
 
@@ -174,12 +174,49 @@ async function runCommand(
     }
     return;
   }
+  if (command === 'indexnow') {
+    if (!options.url || !options.key) {
+      throw new Error('indexnow requires --url <https://...> and --key <8-128-char-key>.');
+    }
+    const parsed = new URL(options.url);
+    const result = await submitIndexNow({
+      host: parsed.host,
+      key: options.key,
+      urls: [options.url],
+      ...(options.dryRun ? { dryRun: true } : {}),
+    });
+    if (options.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      printCompletion(
+        result.dryRun
+          ? 'IndexNow dry-run payload ready'
+          : result.accepted
+            ? 'IndexNow submission accepted'
+            : 'IndexNow submission failed',
+        [
+          `Host: ${result.payload.host}`,
+          `Key location: ${result.payload.keyLocation}`,
+          `URLs: ${result.payload.urlList.length}`,
+          ...(result.status !== undefined ? [`HTTP status: ${result.status}`] : []),
+        ],
+      );
+    }
+    if (!result.accepted) process.exitCode = 1;
+    return;
+  }
   if (command === 'audit') {
     const report = await runSeoAudit({
       ...(options.dir ? { dir: options.dir } : {}),
       ...(options.url ? { url: options.url } : {}),
       ...(options.minScore !== undefined ? { minScore: options.minScore } : {}),
       ...(options.strict ? { strict: true } : {}),
+      ...(options.psi ? { psi: true } : {}),
+      ...(options.psiKey ? { psiKey: options.psiKey } : {}),
+      ...(options.lighthouse ? { lighthouse: true } : {}),
+      ...(options.unlighthouse ? { unlighthouse: true } : {}),
+      ...(options.baseline ? { baseline: true } : {}),
+      ...(options.compare ? { compare: true } : {}),
     });
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));

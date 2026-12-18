@@ -10,11 +10,19 @@ export type {
 } from './seo-check.js';
 export {
   analyzeRobotsTxt,
+  buildDriftSnapshot,
+  buildIndexNowPayload,
+  compareDriftBaseline,
   formatAuditReport,
   inspectImageFile,
   parseHtmlDocument,
   parseImageDimensions,
+  parsePsiPayload,
+  runLocalLighthouse,
+  runPageSpeedInsights,
   runSeoAudit,
+  saveDriftBaseline,
+  submitIndexNow,
 } from './audit/index.js';
 export type {
   AuditAssetSummary,
@@ -29,9 +37,18 @@ export type {
   AuditReport,
   AuditSeverity,
   CrawlerStatus,
+  CrUxFieldMetrics,
+  ExternalPerformanceResult,
   ImageDimensionInfo,
+  IndexNowOptions,
+  IndexNowPayload,
+  IndexNowResult,
   InspectedImage,
+  LabPerformanceMetrics,
   RobotsAnalysis,
+  SeoDriftComparison,
+  SeoDriftDiffItem,
+  SeoDriftSnapshot,
 } from './audit/index.js';
 export {
   callMcpTool,

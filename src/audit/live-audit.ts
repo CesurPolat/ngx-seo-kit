@@ -1,9 +1,22 @@
+import { resolve } from 'node:path';
 import tls from 'node:tls';
 import { runCrawlAndIndexChecks } from './checks/crawl-index.js';
+import { runDeepSeoChecks } from './checks/deep-seo.js';
 import { runMetaAndSchemaChecks } from './checks/meta-schema.js';
 import { runOnPageGeoSecurityChecks } from './checks/onpage-geo-security.js';
 import { runRenderAndPerfChecks } from './checks/render-perf.js';
+import {
+  buildDriftSnapshot,
+  compareDriftBaseline,
+  DEFAULT_BASELINE_FILE,
+  saveDriftBaseline,
+} from './drift.js';
 import { parseHtmlDocument } from './html-parser.js';
+import {
+  runLocalLighthouse,
+  runPageSpeedInsights,
+  type ExternalPerformanceResult,
+} from './performance-bridge.js';
 import { analyzeRobotsTxt } from './robots-analyzer.js';
 import { scoreCategories, sortFindings } from './scoring.js';
 import type {
@@ -74,6 +87,32 @@ export async function runLiveAudit(options: AuditOptions): Promise<AuditReport> 
   const xRobotsTag = headers.get('x-robots-tag') ?? undefined;
   const xPoweredBy = headers.get('x-powered-by') ?? undefined;
   const retryAfter = headers.get('retry-after') ?? undefined;
+  const etag = headers.get('etag') ?? undefined;
+  const lastModified = headers.get('last-modified') ?? undefined;
+  const varyHeader = headers.get('vary') ?? undefined;
+
+  let perfBridge: ExternalPerformanceResult | undefined;
+  if (options.psi || options.psiKey) {
+    perfBridge = await runPageSpeedInsights(targetUrl.toString(), {
+      ...(options.psiKey ? { apiKey: options.psiKey } : {}),
+    });
+  } else if (options.lighthouse) {
+    perfBridge = await runLocalLighthouse(targetUrl.toString(), 'lighthouse');
+  } else if (options.unlighthouse) {
+    perfBridge = await runLocalLighthouse(targetUrl.toString(), 'unlighthouse');
+  }
+
+  const deepFindings = await runDeepSeoChecks({
+    mode: 'live',
+    rawHtml: pageResult.body,
+    doc,
+    inspectedImages: [],
+    ...(sitemapXml !== undefined ? { sitemapXml } : {}),
+    ...(etag ? { etag } : {}),
+    ...(lastModified ? { lastModified } : {}),
+    ...(varyHeader !== undefined ? { varyHeader } : {}),
+    ...(contentEncoding ? { contentEncoding } : {}),
+  });
 
   const findings: AuditFinding[] = sortFindings([
     ...runCrawlAndIndexChecks({
@@ -110,6 +149,8 @@ export async function runLiveAudit(options: AuditOptions): Promise<AuditReport> 
       ...(tlsResult.daysRemaining !== undefined ? { tlsDaysRemaining: tlsResult.daysRemaining } : {}),
       ...(tlsResult.error ? { tlsError: tlsResult.error } : {}),
     }),
+    ...deepFindings,
+    ...(perfBridge?.findings ?? []),
   ]);
 
   const { categories, score, grade } = scoreCategories(findings, LIVE_MEASURED_CATEGORIES);
@@ -120,7 +161,7 @@ export async function runLiveAudit(options: AuditOptions): Promise<AuditReport> 
   );
   const passed = score >= minScore && !hasCritical && !hasStrictFailure;
 
-  return {
+  const report: AuditReport = {
     mode: 'live',
     target: targetUrl.toString(),
     passed,
@@ -140,8 +181,23 @@ export async function runLiveAudit(options: AuditOptions): Promise<AuditReport> 
       ttfbMs: Math.round(pageResult.ttfbMs),
       ...(contentEncoding ? { contentEncoding } : {}),
     },
-    cwvFieldData: 'not_measured',
+    cwvFieldData: perfBridge?.field ?? 'not_measured',
+    ...(perfBridge?.lab ? { labPerformance: perfBridge.lab } : {}),
+    ...(perfBridge?.error ? { performanceBridgeError: perfBridge.error } : {}),
   };
+
+  const cwd = resolve(options.cwd ?? process.cwd());
+  const baselineFile = resolve(cwd, options.baselinePath ?? DEFAULT_BASELINE_FILE);
+  if (options.compare) {
+    const snapshot = buildDriftSnapshot(report, doc);
+    report.drift = await compareDriftBaseline(snapshot, baselineFile);
+  }
+  if (options.baseline) {
+    const snapshot = buildDriftSnapshot(report, doc);
+    report.baselineSavedPath = await saveDriftBaseline(snapshot, baselineFile);
+  }
+
+  return report;
 }
 
 async function fetchWithRedirects(
