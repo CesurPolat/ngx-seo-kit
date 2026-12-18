@@ -88,6 +88,7 @@ export {
   createArticleJsonLd,
   createBreadcrumbListJsonLd,
   createOrganizationJsonLd,
+  createLocalBusinessJsonLd,
   createProductJsonLd,
   createSoftwareApplicationJsonLd,
   createWebSiteJsonLd,
@@ -111,6 +112,7 @@ export type {
   JsonLdPerson,
   OfferAvailability,
   OrganizationJsonLd,
+  LocalBusinessJsonLd,
   ProductJsonLd,
   ResolvedSeoMetadata,
   RobotsDirective,
@@ -175,3 +177,5 @@ export type {
   WriteRobotsTxtResult,
 } from './sitemap-generation/types.js';
 export type { DiscoverableRoute } from './route-discovery/types.js';
+
+export type { SeoI18n } from './languages.js';

@@ -15,6 +15,7 @@ export interface SeoMetaAdapter {
 }
 
 export interface SeoDocumentAdapter {
+  querySelectorAll?(selector: string): ArrayLike<{ remove(): void }>;
   querySelector(selector: string): { remove(): void } | null;
   head: { appendChild(node: unknown): void };
   createElement(name: string): {
@@ -57,6 +58,16 @@ export class SeoMetadataRuntime {
     this.dependencies.title.setTitle(metadata.title);
     this.updateMeta('description', metadata.description);
     this.updateLink('canonical', metadata.canonical);
+    const doc = this.dependencies.document;
+    for (const node of Array.from(doc.querySelectorAll?.('link[data-ngx-alternate]') ?? [])) node.remove();
+    for (const [lang, href] of Object.entries(metadata.alternates ?? {})) {
+      const link = doc.createElement('link');
+      link.setAttribute('rel', 'alternate');
+      link.setAttribute('data-ngx-alternate', '');
+      link.setAttribute('hreflang', lang);
+      link.setAttribute('href', href);
+      doc.head.appendChild(link);
+    }
     this.updateMeta('robots', metadata.robots);
     this.updateProperty('og:title', metadata.title);
     this.updateProperty('og:description', metadata.description);

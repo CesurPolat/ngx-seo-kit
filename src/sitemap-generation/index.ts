@@ -1,3 +1,4 @@
+import { languageIndex } from '../languages.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { normalizeSiteUrl } from '../site-url.js';
@@ -42,6 +43,7 @@ export function generateSitemapIndex(options: GenerateSitemapIndexOptions): stri
 
 export function generateSitemap(options: GenerateSitemapOptions): string {
   const siteUrl = normalizeSiteUrl(options.siteUrl);
+  const languages = options.i18n ? languageIndex(options.i18n, options.siteUrl) : undefined;
   const excludedPaths = new Set((options.exclude ?? []).map(normalizePath));
   const uniqueRoutes = new Map<string, SitemapRoute>();
 
@@ -58,6 +60,8 @@ export function generateSitemap(options: GenerateSitemapOptions): string {
 
   const entries = [...uniqueRoutes.values()].map((route) => {
     const lines = ['  <url>', `    <loc>${escapeXml(toAbsoluteUrl(siteUrl, route.path))}</loc>`];
+    for (const [lang, href] of Object.entries(languages?.get(route.path)?.alternates ?? {}))
+      lines.push('    <xhtml:link rel="alternate" hreflang="' + escapeXml(lang) + '" href="' + escapeXml(href) + '"/>');
 
     if (route.lastmod !== undefined) {
       lines.push(`    <lastmod>${formatLastModified(route.lastmod)}</lastmod>`);
@@ -78,7 +82,7 @@ export function generateSitemap(options: GenerateSitemapOptions): string {
   const stylesheet = options.stylesheet
     ? `<?xml-stylesheet type="text/xsl" href="${escapeXml(options.stylesheet)}"?>`
     : undefined;
-  return [XML_HEADER, stylesheet, URLSET_OPEN, ...entries, URLSET_CLOSE, '']
+  return [XML_HEADER, stylesheet, languages ? URLSET_OPEN.replace('>', ' xmlns:xhtml="http://www.w3.org/1999/xhtml">') : URLSET_OPEN, ...entries, URLSET_CLOSE, '']
     .filter((line) => line !== undefined)
     .join('\n');
 }
@@ -175,6 +179,7 @@ export async function writeSitemap(options: WriteSitemapOptions): Promise<WriteS
       const chunkPath = join(dirname(output), chunkFileName);
       const chunkRoutes = uniqueRoutes.slice(index, index + maxUrls);
       const chunkXml = generateSitemap({
+      ...(options.i18n ? { i18n: options.i18n } : {}),
         siteUrl,
         routes: chunkRoutes,
         ...(stylesheetHref ? { stylesheet: stylesheetHref } : {}),
@@ -191,6 +196,7 @@ export async function writeSitemap(options: WriteSitemapOptions): Promise<WriteS
     await writeFile(output, indexXml, 'utf8');
   } else {
     const xml = generateSitemap({
+      ...(options.i18n ? { i18n: options.i18n } : {}),
       siteUrl: options.siteUrl,
       routes: uniqueRoutes,
       ...(stylesheetHref ? { stylesheet: stylesheetHref } : {}),

@@ -76,6 +76,15 @@ export async function runSeoCheck(options: SeoCheckOptions = {}): Promise<SeoChe
   }
 
   checkSiteUrl(config.siteUrl, addDiagnostic);
+  if (config.metadata?.i18n) {
+    try {
+      const { catalogs } = await import('./cli/i18n.js');
+      const { missing } = await catalogs(cwd, config.metadata.i18n);
+      for (const key of missing) addDiagnostic({ severity: 'error', code: 'I18N_MISSING', message: 'Missing translation ' + key, path: 'i18n' });
+    } catch (error) {
+      addDiagnostic({ severity: 'error', code: 'I18N_INVALID', message: String(error), path: 'i18n' });
+    }
+  }
 
   const routes = config.sitemap.routes;
   const routeCount = routes.length;
@@ -128,6 +137,7 @@ export async function runSeoCheck(options: SeoCheckOptions = {}): Promise<SeoChe
           ? config.sitemap.stylesheet.href
           : undefined;
       const xml = generateSitemap({
+      ...(config.metadata?.i18n ? { i18n: config.metadata.i18n } : {}),
         siteUrl: config.siteUrl,
         routes,
         ...(config.sitemap.exclude ? { exclude: config.sitemap.exclude } : {}),

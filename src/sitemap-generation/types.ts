@@ -38,6 +38,7 @@ export interface SitemapStylesheetOptions {
 }
 
 export interface GenerateSitemapOptions {
+  i18n?: import('../languages.js').SeoI18n;
   siteUrl: string;
   routes: SitemapRouteInput[];
   exclude?: string[];

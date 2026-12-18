@@ -1,3 +1,4 @@
+import { languageIndex } from '../languages.js';
 import type { ResolvedSeoMetadata, SeoMetadata, SeoRouteData } from './types.js';
 
 export function resolveSeoMetadata(
@@ -7,9 +8,22 @@ export function resolveSeoMetadata(
   siteUrl: string,
 ): ResolvedSeoMetadata {
   const merged = parents.reduce<SeoMetadata>((result, route) => ({ ...result, ...route }), { ...global });
+  if (merged.i18n) {
+    const match = languageIndex(merged.i18n, siteUrl).get(new URL(currentUrl, siteUrl).pathname);
+    if (match) {
+      merged.canonical = match.alternates[match.locale]!;
+      merged.locale = match.locale.replaceAll('-', '_');
+      merged.alternates = match.alternates;
+      const texts = merged.i18n.catalogs?.[match.locale];
+      merged.title = texts?.['seo.' + match.page + '.title'] || merged.title;
+      const description = texts?.['seo.' + match.page + '.description'];
+      if (description) merged.description = description;
+    }
+  }
   const routeCanonical = [...parents].reverse().find((route) => route.canonical)?.canonical;
   let canonical: string;
   if (routeCanonical) canonical = routeCanonical;
+  else if (merged.i18n && merged.alternates && merged.canonical) canonical = merged.canonical;
   else if (parents.length === 0 && global.canonical) canonical = global.canonical;
   else {
     try { canonical = new URL(currentUrl, ensureTrailingSlash(siteUrl)).toString(); }

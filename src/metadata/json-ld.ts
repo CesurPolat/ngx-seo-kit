@@ -45,6 +45,14 @@ export function createArticleJsonLd(
   return { '@type': type, ...rest };
 }
 
+type Business = import('./types.js').LocalBusinessJsonLd;
+
+export function createLocalBusinessJsonLd(input: Omit<Business, '@type'>): Business {
+  const item = { ...input, '@type': 'LocalBusiness' as const };
+  validateJsonLd(item);
+  return item;
+}
+
 export function createProductJsonLd(
   input: Omit<ProductJsonLd, '@type'>,
 ): ProductJsonLd {
@@ -73,9 +81,34 @@ export function validateJsonLd(
   const isArray = Array.isArray(value);
   const items = normalizeJsonLd(value);
 
+  const locations = new Map<string, string>();
   items.forEach((schema, index) => {
     const itemPath = isArray ? `${path}[${index}]` : path;
     validateJsonLdItem(schema, itemPath);
+    if (schema['@type'] === 'LocalBusiness') {
+      const a = schema.address;
+      const address = [a?.streetAddress, a?.addressLocality, a?.postalCode, a?.addressCountry];
+      const geo = schema.geo;
+      const blank = (v: unknown) => typeof v !== 'string' || !v.trim();
+      if (a?.['@type'] !== 'PostalAddress' || address.some(blank) || blank(schema.name)
+        || blank(schema.telephone) || !/^[+() .0-9-]+$/.test(schema.telephone)
+        || schema.telephone.replace(/\D/g, '').length < 5
+        || (schema['@id'] !== undefined && blank(schema['@id']))
+        || (geo !== undefined && (geo?.['@type'] !== 'GeoCoordinates'
+          || !Number.isFinite(geo.latitude) || Math.abs(geo.latitude) > 90
+          || !Number.isFinite(geo.longitude) || Math.abs(geo.longitude) > 180))
+        || [schema.areaServed, schema.openingHours].some(v => v !== undefined &&
+          (Array.isArray(v) ? !v.length || v.some(blank) : blank(v)))) {
+        throw new Error(itemPath + ': invalid LocalBusiness location.');
+      }
+      const place = [...address, a.addressRegion ?? ''].map(v => v.trim().toLowerCase()).join('|');
+      const name = schema.name.trim().toLowerCase();
+      const nap = name + '|' + place + '|' + schema.telephone.replace(/\D/g, '');
+      for (const key of ['location:' + name + '|' + place, ...(schema['@id'] ? ['id:' + schema['@id']] : [])]) {
+        if (locations.has(key) && locations.get(key) !== nap) throw new Error(itemPath + ': conflicting LocalBusiness NAP.');
+        locations.set(key, nap);
+      }
+    }
   });
 }
 

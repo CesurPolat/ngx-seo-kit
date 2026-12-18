@@ -71,6 +71,7 @@ export async function runSeoBuild(options: SeoBuildOptions = {}): Promise<SeoBui
     const output = resolve(cwd, options.output ?? config.sitemap.output ?? 'public/sitemap.xml');
     try {
       const sitemap = await writeSitemap({
+      ...(config.metadata?.i18n ? { i18n: config.metadata.i18n } : {}),
         siteUrl: config.siteUrl,
         routes,
         ...(config.sitemap.exclude ? { exclude: config.sitemap.exclude } : {}),

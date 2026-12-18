@@ -24,7 +24,7 @@ export async function runGuiFlow(
     next: async ({ step, allAnswers }) => {
       if (step === 0) {
         const action = String(allAnswers.action) as Command | 'exit';
-        if (action === 'exit') return { done: true, result: allAnswers };
+        if (allAnswers.action === 'translations' || action === 'exit') return { done: true, result: allAnswers };
         const questions = questionsFor(action, options, !configAvailable && (action === 'generate' || action === 'build'));
         return questions.length ? { title: titleFor(action), questions } : { done: true, result: allAnswers };
       }
@@ -32,6 +32,7 @@ export async function runGuiFlow(
     },
   }) as GuiAnswers;
 
+  if (result.action === 'translations') return (await import('./i18n.js')).runI18n(true, requestedConfigPath);
   const action = result.action as Command | 'exit';
   if (action === 'exit') return;
   await execute(action, result);
@@ -39,6 +40,7 @@ export async function runGuiFlow(
 
 function mainMenuQuestion(packageUpdate: PackageUpdate | undefined) {
   const choices = [
+    { name: 'Edit translations', value: 'translations', description: 'Edit SEO and application text side by side.' },
     { name: 'Generate SEO files', value: 'generate', description: 'Create sitemap.xml and robots.txt.' },
     { name: 'Build and validate SEO', value: 'build', description: 'Validate SEO output and optionally run Angular build.' },
     { name: 'Create SEO configuration', value: 'init', description: 'Create seo.config.ts through a guided setup.' },

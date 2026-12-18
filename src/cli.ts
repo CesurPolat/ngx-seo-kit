@@ -48,6 +48,13 @@ import {
 const DEFAULT_CONFIG_FILE = 'seo.config.ts';
 
 async function main(): Promise<void> {
+  if (process.argv[2] === 'i18n') {
+    const args = process.argv.slice(3);
+    const extract = args[0] === 'extract';
+    if (!extract && !args.includes('--gui')) throw Error('Use i18n extract or i18n --gui');
+    const flags = parseArguments(extract ? args.slice(1) : args);
+    return (await import('./cli/i18n.js')).runI18n(Boolean(flags.gui), flags.config);
+  }
   const options = parseArguments(process.argv.slice(2));
 
   if (options.help) {
@@ -378,6 +385,7 @@ async function runCommand(
 
   const output = options.output ?? config.sitemap.output ?? 'public/sitemap.xml';
   const result = await writeSitemap({
+      ...(config.metadata?.i18n ? { i18n: config.metadata.i18n } : {}),
     siteUrl: config.siteUrl,
     routes,
     ...(config.sitemap.exclude ? { exclude: config.sitemap.exclude } : {}),

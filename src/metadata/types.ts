@@ -149,7 +149,19 @@ export interface SoftwareApplicationJsonLd {
   featureList?: string | readonly string[];
 }
 
+export interface LocalBusinessJsonLd {
+  '@type': 'LocalBusiness';
+  '@id'?: string;
+  name: string;
+  telephone: string;
+  address: { '@type': 'PostalAddress'; streetAddress: string; addressLocality: string; postalCode: string; addressCountry: string; addressRegion?: string };
+  geo?: { '@type': 'GeoCoordinates'; latitude: number; longitude: number };
+  openingHours?: string | readonly string[];
+  areaServed?: string | readonly string[];
+}
+
 export type TypedJsonLd =
+  | LocalBusinessJsonLd
   | WebSiteJsonLd
   | OrganizationJsonLd
   | BreadcrumbListJsonLd
@@ -165,6 +177,8 @@ export interface SeoMetadata {
   image?: string;
   ogType?: string;
   siteName?: string;
+  i18n?: import('../languages.js').SeoI18n;
+  alternates?: Record<string,string>;
   locale?: string;
   twitterCard?: TwitterCard;
   jsonLd?: TypedJsonLd | readonly TypedJsonLd[];

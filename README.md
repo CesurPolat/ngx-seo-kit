@@ -196,3 +196,45 @@ npm run docs:build
 ## 📄 License
 
 MIT
+
+## Localized pages and translation editor
+
+Add a page group for each set of translated routes in your SEO config.
+
+```ts
+export default {
+  siteUrl: 'https://example.com',
+  sitemap: { routes: ['/en', '/tr'] },
+  metadata: {
+    title: 'Home',
+    i18n: {
+      defaultLocale: 'en',
+      locales: ['en', 'tr'],
+      pages: { home: { en: '/en', tr: '/tr' } },
+    },
+  },
+};
+```
+
+Use a root origin, canonical locale codes and absolute paths without trailing slashes except for root. Each group must include every locale exactly once. The default locale supplies x-default.
+
+1. Run `npx ngx-seo-kit i18n extract` from the project root. This merges static keys from src HTML and TS into flat i18n/LOCALE.json files. Supported patterns include translate and transloco pipes, literal .instant() and .translate() calls, and Angular explicit @@ IDs. Add dynamic keys manually. Nested catalogs are rejected.
+2. Run `npx ngx-seo-kit i18n --gui` or select **Edit translations** in Webquirer. Save the table to update the catalogs. Run `npx ngx-seo-kit check` to find empty or missing strings.
+3. Import the generated JSON files as en and tr in your Angular app. Pass the same metadata to the runtime with `i18n: { ...metadata.i18n, catalogs: { en, tr } }`. The runtime reads seo.home.title and seo.home.description on navigation. Sitemap generation uses the page groups independently of the text catalogs.
+
+## Local branches
+
+Use one entry per location in metadata.jsonLd. Reusing an @id with conflicting name, address or phone data fails check. The same name and address must have a consistent phone number.
+
+```ts
+import { createLocalBusinessJsonLd } from 'ngx-seo-kit';
+
+const branch = createLocalBusinessJsonLd({
+  '@id': 'https://example.com/#izmir',
+  name: 'Example', telephone: '+90 232 555 0100',
+  address: { '@type': 'PostalAddress', streetAddress: '1 Main Street',
+    addressLocality: 'Izmir', postalCode: '35000', addressCountry: 'TR' },
+  geo: { '@type': 'GeoCoordinates', latitude: 38.42, longitude: 27.14 },
+  openingHours: 'Mo-Fr 09:00-17:00', areaServed: 'Izmir',
+});
+```

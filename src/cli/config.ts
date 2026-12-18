@@ -1,3 +1,4 @@
+import { languageIndex } from '../languages.js';
 import { randomUUID } from 'node:crypto';
 import { access, readFile, rm, writeFile } from 'node:fs/promises';
 import { register as registerCommonJs } from 'tsx/cjs/api';
@@ -155,6 +156,9 @@ export function validateConfig(value: unknown, path: string): asserts value is N
     if (metadata.jsonLd !== undefined) validateJsonLd(metadata.jsonLd, 'metadata.jsonLd');
   }
 
+  if (config.metadata?.i18n) languageIndex(config.metadata.i18n, config.siteUrl,
+    new Set(config.sitemap.routes.map(r => typeof r === 'string' ? r : r.path)
+      .filter(path => !config.sitemap!.exclude?.includes(path))));
   const stylesheet = config.sitemap.stylesheet;
   if (
     stylesheet !== undefined &&
