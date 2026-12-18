@@ -43,6 +43,12 @@ test('extract, edit, save, re-extract and check missing routes',async t=>{
     const scoped = await catalogs(cwd,{...i18n,provider});
     assert.deepEqual([...scoped.keys],['seo.home.title','seo.home.description',expected]);
   }
+  assert.deepEqual([...(await catalogs(cwd,i18n)).keys],['seo.home.title','seo.home.description']);
+  const dependencies = {'@ngx-translate/core':'1'};
+  await writeFile(join(cwd,'package.json'),JSON.stringify({dependencies}));
+  assert.deepEqual([...(await catalogs(cwd,i18n)).keys],['seo.home.title','seo.home.description','hello']);
+  assert.equal((await catalogs(cwd,{...i18n,provider:'none'})).keys.size,2);
+  await writeFile(join(cwd,'package.json'),JSON.stringify({dependencies,devDependencies:{'@angular/localize':'1','@jsverse/transloco':'1'}}));
   const model = await catalogs(cwd,i18n);
   assert.equal(model.missing.length,10);
   assert.ok((await runSeoCheck({cwd})).errors.some(e=>e.includes('tr: hello')));

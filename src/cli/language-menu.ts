@@ -1,13 +1,13 @@
 import input from '@inquirer/input';
 import select from '@inquirer/select';
 import { validateConfig } from './config.js';
-import { catalogs, editCatalogs } from './i18n.js';
+import { catalogs, detectProviders, editCatalogs } from './i18n.js';
 import { languageIndex, type SeoI18n } from '../languages.js';
 import { menuState } from './menu-state.js';
 import type { CliOptions } from './options.js';
 type Provider = NonNullable<SeoI18n['provider']>;
 const labels: Record<Provider, string> = {
-  auto: 'Auto',
+  none: 'None',
   'ngx-translate': '@ngx-translate',
   transloco: '@jsverse/transloco',
   'angular-localize': '@angular/localize',
@@ -26,30 +26,34 @@ export async function runLanguageMenu(options: CliOptions, path?: string) {
   if (configured && !config) throw Error('Cannot load SEO config. Run ngx-seo-kit check for details.');
   if (config?.metadata?.i18n) validateConfig(config, path ?? 'SEO config');
   let languages = config?.metadata?.i18n;
-  let provider: Provider = languages?.provider ?? 'auto';
+  const detected = await detectProviders(process.cwd());
+  let provider = languages?.provider ?? (detected.length > 1 ? undefined : detected[0] ?? 'none');
+  const available = new Set<Provider>(['none', ...detected]);
+  if (provider) available.add(provider);
   while (true) {
     const action = await select({
       message: 'Languages & translations',
       choices: [
-        { name: 'Select provider (' + labels[provider] + ')', value: 'provider',
-          description: 'Choose the source patterns to scan for this session.' },
+        { name: 'Select provider (' + (provider ? labels[provider] : 'multiple detected') + ')', value: 'provider',
+          description: detected.length ? 'Choose a project provider or None for catalogs only.' : 'No translation package detected. Only SEO and catalog keys are available.' },
         { name: 'Extract', value: 'extract', description: 'Merge static keys into i18n/*.json without replacing translated values.' },
         { name: 'Translate', value: 'translate', description: 'Choose a language and edit its translations.' },
         { name: 'Back to main menu', value: 'back' },
       ],
     });
     if (action === 'back') return;
-    if (action === 'provider') {
+    if (action === 'provider' || !provider) {
       const choice = await select<Provider | 'back'>({
         message: 'Select provider',
-        default: provider,
+        default: provider ?? detected[0]!,
         choices: [
-          ...Object.entries(labels).map(([value, name]) => ({ name, value: value as Provider })),
+          ...[...available].map(value => ({ name: labels[value], value })),
           { name: 'Back', value: 'back' },
         ],
       });
-      if (choice !== 'back') provider = choice;
-      continue;
+      if (choice === 'back') continue;
+      provider = choice;
+      if (action === 'provider') continue;
     }
     if (!languages) {
       const value = await input({

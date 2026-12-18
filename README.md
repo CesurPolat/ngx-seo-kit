@@ -199,7 +199,7 @@ MIT
 
 ## Localized pages and translation editor
 
-In the interactive CLI, open **Languages & translations**. **Select provider** filters source scanning for this submenu session. Set `metadata.i18n.provider` to `auto`, `ngx-translate`, `transloco` or `angular-localize` for a persistent default. **Extract** merges keys into catalogs. **Translate** opens the manual editor for a locale or the side-by-side browser editor. Without i18n configuration, enter comma-separated locale codes to work on catalogs only. This does not create routes or change your SEO configuration.
+In the interactive CLI, open **Languages & translations**. **Select provider** lists translation packages declared in package.json. With no provider, only SEO and existing catalog keys are used. When multiple packages are detected, the menu asks which one to use. Non-interactive commands scan declared providers unless configured explicitly. Set `metadata.i18n.provider` to `none`, `ngx-translate`, `transloco` or `angular-localize` for a persistent default. **Extract** merges keys into catalogs. **Translate** opens the manual editor for a locale or the side-by-side browser editor. Without i18n configuration, enter comma-separated locale codes to work on catalogs only. This does not create routes or change your SEO configuration.
 
 Add a page group for each set of translated routes in your SEO config.
 

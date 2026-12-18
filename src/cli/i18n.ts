@@ -21,10 +21,28 @@ const providers = {
   'angular-localize': [/@@([\w.-]+)/g],
 };
 
+type SourceProvider = keyof typeof providers;
+
+export async function detectProviders(root: string): Promise<SourceProvider[]> {
+  const raw = await readFile(resolve(root, 'package.json'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return '{}';
+  });
+  const pkg = JSON.parse(raw);
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies };
+  const found: SourceProvider[] = [];
+  if (deps['@ngx-translate/core']) found.push('ngx-translate');
+  if (deps['@jsverse/transloco'] || deps['@ngneat/transloco']) found.push('transloco');
+  if (deps['@angular/localize']) found.push('angular-localize');
+  return found;
+}
+
 export async function catalogs(root: string, config: SeoI18n, selected?: string) {
-  const provider = config.provider ?? 'auto';
-  if (provider !== 'auto' && !Object.hasOwn(providers, provider)) throw Error('Unknown i18n provider: ' + provider);
-  const patterns = provider === 'auto' ? Object.values(providers).flat() : providers[provider];
+  const provider = config.provider;
+  if (provider !== undefined && provider !== 'none' && !Object.hasOwn(providers, provider))
+    throw Error('Unknown i18n provider: ' + provider);
+  const sources = provider === undefined ? await detectProviders(root) : provider === 'none' ? [] : [provider];
+  const patterns = sources.flatMap(source => providers[source]);
   const dir = resolve(root, 'i18n');
   const keys = new Set<string>();
   const originals = new Map<string,string>();
@@ -32,10 +50,10 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
   for (const page of Object.keys(config.pages))
     for (const field of ['title','description']) keys.add('seo.' + page + '.' + field);
   const src = resolve(root, 'src');
-  for (const name of await readdir(src, {recursive:true}).catch((e: NodeJS.ErrnoException) => {
+  for (const name of patterns.length ? await readdir(src, {recursive:true}).catch((e: NodeJS.ErrnoException) => {
     if (e.code !== 'ENOENT') throw e;
     return [];
-  })) {
+  }) : []) {
     if (!/\.(html|ts)$/.test(name) || name.endsWith('.spec.ts')) continue;
     const text = await readFile(resolve(src,name),'utf8');
     for (const pattern of patterns) for (const match of text.matchAll(pattern)) keys.add(match[1]!.trim());
