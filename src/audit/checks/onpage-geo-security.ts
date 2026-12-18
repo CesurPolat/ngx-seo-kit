@@ -207,7 +207,7 @@ export function runOnPageGeoSecurityChecks(ctx: OnPageGeoSecurityContext): Audit
         createFinding({
           code: 'HTTP_NO_HTTPS_REDIRECT',
           category: 'security',
-          severity: 'critical',
+          severity: 'medium',
           evidence: 'confirmed',
           message: `HTTP request returned ${status}${location ? ` -> ${location}` : ' without redirecting to HTTPS'}.`,
           fix: 'Enable "Always Use HTTPS" (301/308 redirect from http:// to https://). Cloudflare: SSL/TLS -> Edge Certificates -> Always Use HTTPS.',
