@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 export interface InstallSkillOptions {
   cwd?: string;
   targetDir?: string;
+  preserveExisting?: boolean;
 }
 
 export interface InstallSkillResult {
@@ -25,7 +26,11 @@ export async function installAgentSkill(
   const sourcePath = resolvePackageSkillPath();
   const content = await readFile(sourcePath, 'utf8');
   await mkdir(dirname(skillPath), { recursive: true });
-  await writeFile(skillPath, content, 'utf8');
+  try {
+    await writeFile(skillPath, content, { flag: options.preserveExisting ? 'wx' : 'w' });
+  } catch (error) {
+    if (!options.preserveExisting || (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
 
   const mcpConfigJson = JSON.stringify(
     {

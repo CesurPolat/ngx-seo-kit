@@ -1,3 +1,4 @@
+import { findConfig, loadConfig } from './config.js';
 import confirm from '@inquirer/confirm';
 import input from '@inquirer/input';
 import select from '@inquirer/select';
@@ -7,7 +8,21 @@ import process from 'node:process';
 import type { AuditOptions } from '../audit/types.js';
 import { isInteractiveTerminal } from './terminal.js';
 
-export async function promptInteractiveAuditOptions(): Promise<AuditOptions> {
+export async function liveAuditDefault(configPath?: string): Promise<string | undefined> {
+  try {
+    const path = configPath ?? await findConfig(process.cwd());
+    if (!path) return undefined;
+    const config = await loadConfig(path) as { siteUrl?: unknown };
+    if (typeof config?.siteUrl !== 'string') return undefined;
+    const url = config.siteUrl.trim();
+    if (['https:', 'http:'].includes(new URL(url).protocol)) return url;
+  } catch {
+    // A missing or unreadable config should still allow manual URL entry.
+  }
+  return undefined;
+}
+
+export async function promptInteractiveAuditOptions(configPath?: string): Promise<AuditOptions> {
   const mode = await select<'build' | 'live'>({
     message: 'Which audit mode would you like to run?',
     choices: [
@@ -48,9 +63,11 @@ export async function promptInteractiveAuditOptions(): Promise<AuditOptions> {
     };
   }
 
+  const siteUrl = await liveAuditDefault(configPath);
   const url = (
     await input({
-      message: 'Live URL to audit (e.g. https://example.com):',
+      message: siteUrl ? 'Live URL to audit:' : 'Live URL to audit (e.g. https://example.com):',
+      ...(siteUrl ? { default: siteUrl } : {}),
       validate: (value) => {
         try {
           const parsed = new URL(value.trim());

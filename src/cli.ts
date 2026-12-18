@@ -98,7 +98,7 @@ async function main(): Promise<void> {
           console.log(await readPackageVersion());
           return;
         }
-        await runCommand(command, { ...options, guiAnswers: answers }, requestedConfigPath);
+        return runCommand(command, { ...options, guiAnswers: answers }, requestedConfigPath);
       }, requestedConfigPath);
     } catch (error) {
       if (!isInteractiveTerminal()) throw error;
@@ -123,7 +123,7 @@ async function runInteractiveMenu(
   requestedConfigPath?: string,
 ): Promise<void> {
   while (true) {
-    const action = await runMainMenu(packageUpdate);
+    const action = await runMainMenu(packageUpdate, options, requestedConfigPath);
     if (action === 'exit') {
       console.log('Goodbye!');
       return;
@@ -140,7 +140,7 @@ async function runInteractiveMenu(
             console.log(await readPackageVersion());
             return;
           }
-          await runCommand(command, { ...options, guiAnswers: answers }, requestedConfigPath);
+          return runCommand(command, { ...options, guiAnswers: answers }, requestedConfigPath);
         }, requestedConfigPath);
         continue;
       }
@@ -169,7 +169,7 @@ async function runCommand(
   command: Exclude<NonNullable<CliOptions['command']>, 'update' | 'version'>,
   options: CliOptions,
   requestedConfigPath?: string,
-): Promise<void> {
+): Promise<void | string> {
   if (command === 'hook') {
     if (isInteractiveTerminal() && !options.json) {
       const approved = await confirm({
@@ -197,12 +197,13 @@ async function runCommand(
   }
   if (command === 'skill') {
     const result = await installAgentSkill({
+      preserveExisting: !options.command,
       ...(options.dir ? { targetDir: options.dir } : {}),
     });
     if (options.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
-      printCompletion('Agent skill installed', [
+      printCompletion('Agent skill available', [
         `SKILL.md: ${result.skillPath}`,
       ]);
       console.log('\nAntigravity / Claude Code / Cursor (mcp_config.json):');
@@ -244,9 +245,13 @@ async function runCommand(
     return;
   }
   if (command === 'audit') {
+    if (options.guiAnswers) {
+      const url = String(options.guiAnswers.auditUrl ?? '').trim();
+      options = { ...options, ...(url ? { url } : {}) };
+    }
     const rawOptions =
-      !options.dir && !options.url && isInteractiveTerminal() && !options.json
-        ? await promptInteractiveAuditOptions()
+      !options.guiAnswers && !options.dir && !options.url && isInteractiveTerminal() && !options.json
+        ? await promptInteractiveAuditOptions(requestedConfigPath)
         : await confirmExternalAuditRequirements(
             {
               ...(options.dir ? { dir: options.dir } : {}),
@@ -269,7 +274,7 @@ async function runCommand(
       console.log(formatAuditReport(report));
     }
     if (!report.passed) process.exitCode = 1;
-    return;
+    return 'Audit ' + (report.passed ? 'passed' : 'failed') + ' (' + report.score + '/100).';
   }
   if (command === 'check') {
     const report = await runSeoCheck({
@@ -307,7 +312,7 @@ async function runCommand(
       ]);
     }
     if (!report.passed) process.exitCode = 1;
-    return;
+    return report.passed ? 'SEO build completed.' : 'SEO build failed.';
   }
   if (command === 'analytics') {
     if (options.guiAnswers) {
@@ -338,7 +343,7 @@ async function runCommand(
       `Projects: ${status.projects.length > 0 ? status.projects.join(', ') : 'not detected'}`,
       `Targets: ${status.targets.length > 0 ? status.targets.join(', ') : 'not detected'}`,
     ]);
-    return;
+    return 'Angular ' + (status.angularVersion ?? 'not detected') + ' / ' + status.rendering + '.';
   }
 
   let configPath: string;
@@ -350,7 +355,7 @@ async function runCommand(
     if (await fileExists(configPath)) {
       throw new Error(`Config already exists at "${configPath}". Remove it before running init again.`);
     }
-    assertInteractiveTerminal();
+    if (!options.guiAnswers) assertInteractiveTerminal();
     config = options.guiAnswers
       ? await runSetupFromAnswers(configPath, options.output, options.guiAnswers)
       : await runSetupMenu(configPath, options.output);
@@ -363,7 +368,7 @@ async function runCommand(
       configPath = existingConfigPath;
       config = await loadConfig(configPath);
     } else {
-      assertInteractiveTerminal();
+      if (!options.guiAnswers) assertInteractiveTerminal();
       configPath = requestedConfigPath ?? resolve(DEFAULT_CONFIG_FILE);
       console.log("No SEO config found. Let's create one.\n");
       config = options.guiAnswers

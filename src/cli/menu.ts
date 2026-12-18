@@ -1,3 +1,5 @@
+import { menuState } from './menu-state.js';
+import type { CliOptions } from './options.js';
 import select from '@inquirer/select';
 import process from 'node:process';
 import type { PackageUpdate } from './package-manager.js';
@@ -13,7 +15,8 @@ export type MenuAction =
   | 'update'
   | 'exit';
 
-export async function runMainMenu(packageUpdate: PackageUpdate | undefined): Promise<MenuAction> {
+export async function runMainMenu(packageUpdate: PackageUpdate | undefined, options: CliOptions, path?: string): Promise<MenuAction> {
+  const state = await menuState(options, path);
   printBrand(packageUpdate);
   return select<MenuAction>({
     message: 'What would you like to do?',
@@ -24,7 +27,7 @@ export async function runMainMenu(packageUpdate: PackageUpdate | undefined): Pro
         description: 'Open the same ngx-seo-kit workflow in a browser tab.',
       },
       {
-        name: 'Generate SEO files (sitemap.xml, robots.txt, etc.)',
+        name: state.generate,
         value: 'generate',
         description: 'Create search-engine files from your config. Direct command: npx ngx-seo-kit generate',
       },
@@ -33,18 +36,18 @@ export async function runMainMenu(packageUpdate: PackageUpdate | undefined): Pro
         value: 'audit',
         description: 'Audit build output (--dir) or live URL (--url) with optional Lighthouse/PSI & SEO Drift.',
       },
+      ...(state.agent ? [{
+        name: state.agent,
+        value: 'skill' as const,
+        description: state.skill ? 'Print MCP snippets without replacing SKILL.md.' : 'Install the project skill and print MCP snippets.',
+      }] : []),
       {
-        name: 'Install AI Agent Skill & MCP Config',
-        value: 'skill',
-        description: 'Install .agents/skills/ngx-seo-kit/SKILL.md and print Antigravity/Codex MCP snippets.',
-      },
-      {
-        name: 'Set up Google Analytics',
+        name: state.analytics,
         value: 'analytics',
         description: 'Install a Google tag in the Angular app. Direct command: npx ngx-seo-kit analytics',
       },
       {
-        name: 'Set up Open Graph & Schema',
+        name: state.metadata,
         value: 'metadata',
         description: 'Install global social and structured metadata. Direct command: npx ngx-seo-kit metadata',
       },
