@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import type { AuditReport } from './audit/types.js';
 import confirm from '@inquirer/confirm';
 import { basename, dirname, join, resolve } from 'node:path';
 import process from 'node:process';
@@ -169,7 +170,7 @@ async function runCommand(
   command: Exclude<NonNullable<CliOptions['command']>, 'update' | 'version'>,
   options: CliOptions,
   requestedConfigPath?: string,
-): Promise<void | string> {
+): Promise<void | string | AuditReport> {
   if (command === 'hook') {
     if (isInteractiveTerminal() && !options.json) {
       const approved = await confirm({
@@ -274,7 +275,7 @@ async function runCommand(
       console.log(formatAuditReport(report));
     }
     if (!report.passed) process.exitCode = 1;
-    return 'Audit ' + (report.passed ? 'passed' : 'failed') + ' (' + report.score + '/100).';
+    return report;
   }
   if (command === 'check') {
     const report = await runSeoCheck({

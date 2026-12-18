@@ -1,3 +1,4 @@
+import { runSeoAudit } from '../src/audit/index.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -40,7 +41,10 @@ test('Webquirer stays open after actions and errors, refreshes state and exits e
   const session = runGuiFlow({help:false,output}, undefined, async (command, answers)=>{
     actions.push(command);
     if(command==='generate') await writeFile(output,'<urlset/>');
-    if(command==='audit') throw Error('Audit failed');
+    if(command==='audit') {
+      if(answers.auditUrl) throw Error('Audit failed');
+      return runSeoAudit({dir:root});
+    }
     if(command==='status') assert.equal(answers.auditUrl,undefined);
   },config,{open:false,onOpen:ready});
   const api = (await Promise.race([opened,session.then(()=>{throw Error('Session closed');})])).replace('/s/','/api/sessions/');
@@ -59,6 +63,22 @@ test('Webquirer stays open after actions and errors, refreshes state and exits e
     assert.match(retry.form.questions[0].message,/Audit failed/);
     assert.equal((await submit({action:'status'})).done,false);
     assert.deepEqual(actions,['generate','audit','status']);
+    await writeFile(join(root,'index.html'),'<html><head></head><body>Hello</body></html>');
+    await submit({action:'audit'});
+    const results = await submit({auditUrl:''});
+    assert.equal(results.done,false);
+    assert.match(results.form.title,/SEO audit .*\d+\/100.*Grade/);
+    const overview = results.form.questions[0];
+    assert.equal(overview.name,'auditView');
+    assert.match(overview.message,/findings/);
+    assert.ok(overview.choices.length > 10);
+    const detail = await submit({auditView:'finding-0'});
+    assert.match(detail.form.questions[0].choices[1].description,/Fix: /);
+    const back = await submit({auditView:'overview'});
+    assert.equal(back.form.title,results.form.title);
+    const main = await submit({auditView:'menu'});
+    assert.equal(main.form.questions[0].name,'action');
+    assert.equal(actions.filter(a=>a==='audit').length,2);
     assert.equal((await submit({action:'exit'})).done,true);
     await session;
   } finally {

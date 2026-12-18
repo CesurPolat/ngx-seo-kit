@@ -1,3 +1,5 @@
+import type { AuditReport } from '../audit/types.js';
+import { auditResults, nextAuditView } from './audit-results.js';
 import { inquireWizard } from '@cesur_polat/webquirer';
 import { normalizeGoogleTagId } from '../analytics/google-tag.js';
 import { menuState, type MenuState } from './menu-state.js';
@@ -7,7 +9,7 @@ import type { CliOptions, Command } from './options.js';
 import type { PackageUpdate } from './package-manager.js';
 
 type GuiAnswers = Record<string, unknown>;
-type ExecuteGuiCommand = (command: Command, answers: GuiAnswers) => Promise<void | string>;
+type ExecuteGuiCommand = (command: Command, answers: GuiAnswers) => Promise<void | string | AuditReport>;
 
 export async function runGuiFlow(
   options: CliOptions,
@@ -19,6 +21,8 @@ export async function runGuiFlow(
   let state = await menuState(options, requestedConfigPath);
   let pending: Command | undefined;
   let running = false;
+  let report: AuditReport | undefined;
+  let view = 'overview';
   await inquireWizard({
     ...browser,
     title: 'ngx-seo-kit',
@@ -27,6 +31,13 @@ export async function runGuiFlow(
       if (running) throw Error('An operation is already running.');
       running = true;
       try {
+        if (report) {
+          view = nextAuditView(report, view, String(answers.auditView));
+          if (view !== 'menu') return auditResults(report, view);
+          report = undefined;
+          state = await menuState(options, requestedConfigPath);
+          return { title: 'ngx-seo-kit', questions: [mainMenuQuestion(packageUpdate, state)] };
+        }
         const action = pending ?? String(answers.action) as Command | 'translations' | 'exit';
         if (action === 'exit') return { done: true };
         let message = 'See terminal for details.';
@@ -44,6 +55,12 @@ export async function runGuiFlow(
             }
             const summary = await execute(action, answers);
             if (action === 'update') return { done: true };
+            if (typeof summary === 'object') {
+              pending = undefined;
+              report = summary;
+              view = 'overview';
+              return auditResults(report);
+            }
             message = (summary || action + ' finished.') + ' See terminal for details.';
           }
         } catch (error) {
