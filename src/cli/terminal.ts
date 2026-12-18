@@ -34,6 +34,14 @@ export function printCompletion(title: string, details: readonly string[] = []):
   return { title, details };
 }
 
+export function printPanel(title: string, lines: readonly string[]): void {
+  const color = process.stdout.isTTY && !('NO_COLOR' in process.env);
+  const emphasis = color ? '\u001b[1;96m' : '';
+  const reset = color ? '\u001b[0m' : '';
+  const rule = '-'.repeat(64);
+  console.log(['', emphasis + rule, '  ' + title, rule + reset, ...lines, rule, ''].join('\n'));
+}
+
 export async function waitForKeypress(): Promise<void> {
   if (!isInteractiveTerminal()) return;
 

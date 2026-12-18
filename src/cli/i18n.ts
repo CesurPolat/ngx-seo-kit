@@ -1,10 +1,15 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import ts from 'typescript';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { findConfig, loadConfig, validateConfig } from './config.js';
-import type { SeoI18n } from '../languages.js';
+import { fileExists, findConfig, loadConfig, validateConfig } from './config.js';
+import { languageIndex, type SeoI18n } from '../languages.js';
+import { readCatalog } from './catalog-json.js';
+import { loadLocales } from './language-settings.js';
+import type { NgxSeoConfig } from '../types.js';
+import type { SeoMetadata } from '../metadata/types.js';
 
 const providers = {
   'ngx-translate': [
@@ -37,13 +42,66 @@ export async function detectProviders(root: string): Promise<SourceProvider[]> {
   return found;
 }
 
-export async function catalogs(root: string, config: SeoI18n, selected?: string) {
+async function findCatalogDir(root: string, configured?: string) {
+  if (configured !== undefined) {
+    if (typeof configured !== 'string' || !configured.trim() || isAbsolute(configured))
+      throw Error('i18n catalogDir must be a workspace-relative directory.');
+    const path = relative(root, resolve(root, configured));
+    if (!path || path === '..' || path.startsWith('..' + sep) || isAbsolute(path))
+      throw Error('i18n catalogDir must be inside the workspace.');
+    return path.split(sep).join('/');
+  }
+  for (const dir of ['i18n', 'public/i18n', 'src/assets/i18n']) {
+    if (await fileExists(resolve(root, dir))) return dir;
+  }
+  return 'i18n';
+}
+
+function templateMessages(text: string, sources: SourceProvider[]) {
+  const messages = new Map<string, string>();
+  const tags = /<([a-z][\w-]*)\b([^<>]*)>([^<>]*)<\/\1\s*>/gi;
+  for (const [, , attributes, value] of text.replace(/<!--[\s\S]*?-->/g, '').matchAll(tags)) {
+    if (!value?.trim() || value.includes('{{')) continue;
+    const key = sources.includes('angular-localize')
+      ? attributes?.match(/(?:^|\s)i18n\s*=\s*(["'])[^"']*?@@([\w.-]+)\1/)?.[2]
+      : undefined;
+    const translate = sources.includes('ngx-translate')
+      ? attributes?.match(/(?:^|\s)translate\s*=\s*(["'])([\w.-]+)\1/)?.[2]
+      : undefined;
+    const id = key ?? translate;
+    if (id) messages.set(id, value.trim());
+  }
+  return messages;
+}
+
+function localizeMessages(text: string, name: string) {
+  const messages = new Map<string, string>();
+  const ast = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+  function visit(node: ts.Node) {
+    if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === '$localize'
+      && ts.isNoSubstitutionTemplateLiteral(node.template)) {
+      const match = node.template.text.match(/^:[^:]*?@@([\w.-]+):([\s\S]+)$/);
+      if (match?.[2]?.trim()) messages.set(match[1]!, match[2]);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  return messages;
+}
+
+type CatalogSettings = SeoI18n & { templateLocale?: string };
+
+export async function catalogs(root: string, config: CatalogSettings, selected?: string) {
   const provider = config.provider;
   if (provider !== undefined && provider !== 'none' && !Object.hasOwn(providers, provider))
     throw Error('Unknown i18n provider: ' + provider);
   const sources = provider === undefined ? await detectProviders(root) : provider === 'none' ? [] : [provider];
   const patterns = sources.flatMap(source => providers[source]);
-  const dir = resolve(root, 'i18n');
+  languageIndex({ ...config, pages: {} }, 'https://example.com');
+  const directory = await findCatalogDir(root, config.catalogDir);
+  const dir = resolve(root, directory);
+  const sourceMessages: Record<string, string> = Object.create(null);
+  const layouts = new Map<string, ReturnType<typeof readCatalog>>();
   const keys = new Set<string>();
   const originals = new Map<string,string>();
   const files = new Map<string, Record<string,string>>();
@@ -57,6 +115,16 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
     if (!/\.(html|ts)$/.test(name) || name.endsWith('.spec.ts')) continue;
     const text = await readFile(resolve(src,name),'utf8');
     for (const pattern of patterns) for (const match of text.matchAll(pattern)) keys.add(match[1]!.trim());
+    const marked = templateMessages(text, sources);
+    if (name.endsWith('.ts') && sources.includes('angular-localize') && text.includes('$localize')) {
+      for (const [key, value] of localizeMessages(text, name)) marked.set(key, value);
+    }
+    for (const [key, value] of marked) {
+      if (sourceMessages[key] !== undefined && sourceMessages[key] !== value)
+        throw Error('Conflicting source text for ' + key + '. Use unique keys for different messages.');
+      sourceMessages[key] = value;
+      keys.add(key);
+    }
   }
   for (const locale of config.locales) {
     const raw = await readFile(resolve(dir,locale+'.json'),'utf8').catch((e: NodeJS.ErrnoException) => {
@@ -64,10 +132,13 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
       return '{}';
     });
     originals.set(locale,raw);
-    const data = JSON.parse(raw);
-    if (!data || typeof data !== 'object' || Array.isArray(data) || Object.values(data).some(v => typeof v !== 'string'))
-      throw Error('Expected a flat string catalog for ' + locale);
-    const values = Object.assign(Object.create(null),config.catalogs?.[locale],data);
+    const layout = readCatalog(raw, locale);
+    layouts.set(locale, layout);
+    const seed = locale === (config.templateLocale ?? config.defaultLocale) ? sourceMessages : undefined;
+    const values = Object.assign(Object.create(null), seed, config.catalogs?.[locale], layout.values);
+    if (seed) for (const [key, value] of Object.entries(seed)) {
+      if (!values[key]?.trim()) values[key] = value;
+    }
     files.set(locale,values);
     Object.keys(values).forEach(key => keys.add(key));
   }
@@ -85,9 +156,14 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
       });
       if (disk !== originals.get(locale)) throw Error('Catalog changed on disk. Reload before saving.');
     }
-    await mkdir(dir,{recursive:true});
-    for (const locale of locales) {
-      const content = JSON.stringify(files.get(locale), null, 2) + '\n';
+    const sourceLayout = layouts.get(config.defaultLocale)!;
+    const contents = locales.map(locale => {
+      const layout = layouts.get(locale)!;
+      const content = layout.render(files.get(locale)!, sourceLayout.paths, layout.nested || sourceLayout.nested);
+      return { locale, content };
+    });
+    await mkdir(dir, { recursive: true });
+    for (const { locale, content } of contents) {
       const temporary = resolve(dir, '.' + locale + '-' + randomUUID() + '.tmp');
       try {
         await writeFile(temporary, content, { flag: 'wx' });
@@ -96,22 +172,40 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
         await rm(temporary, { force: true });
       }
       originals.set(locale, content);
+      layouts.set(locale, readCatalog(content, locale));
     }
   }
   if (selected) {
     if (!files.has(selected)) throw Error('Unknown locale: ' + selected);
     for (const locale of files.keys()) if (locale !== selected) files.delete(locale);
   }
-  return {files,keys,missing,save};
+  return {directory,files,keys,missing,save};
+}
+
+export function catalogSettings(metadata: SeoMetadata | undefined, locales: string[]): CatalogSettings {
+  const settings: CatalogSettings = { ...metadata?.i18n, locales, defaultLocale: locales[0]!, pages: metadata?.i18n?.pages ?? {} };
+  const source = metadata?.i18n?.defaultLocale ?? metadata?.locale?.replaceAll('_', '-') ?? locales[0]!;
+  settings.templateLocale = source;
+  if (metadata && !metadata.i18n) {
+    settings.catalogs = { [source]: {
+      'seo.home.title': metadata.title,
+      'seo.home.description': metadata.description ?? '',
+    } };
+  }
+  return settings;
 }
 
 export async function runI18n(gui: boolean, path?: string, language = '*') {
   const file = path ?? await findConfig(process.cwd());
-  if (!file) throw Error('Missing SEO config');
-  const config = await loadConfig(resolve(file));
-  validateConfig(config,file);
-  if (!config.metadata?.i18n) throw Error('Set metadata.i18n first.');
-  const model = await catalogs(process.cwd(), config.metadata.i18n, language === '*' ? undefined : language);
+  let config: NgxSeoConfig | undefined;
+  if (file) {
+    const loaded = await loadConfig(resolve(file));
+    validateConfig(loaded, file);
+    config = loaded;
+  }
+  const metadata = config?.metadata;
+  const locales = await loadLocales(metadata?.i18n, metadata?.locale);
+  const model = await catalogs(process.cwd(), catalogSettings(metadata, locales), language === '*' ? undefined : language);
   if (!gui) {
     await model.save();
     console.log('Extracted ' + model.keys.size + ' keys per locale.');

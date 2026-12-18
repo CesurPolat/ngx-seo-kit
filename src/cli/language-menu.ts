@@ -1,7 +1,7 @@
 import input from '@inquirer/input';
 import select from '@inquirer/select';
 import { validateConfig } from './config.js';
-import { catalogs, detectProviders, editCatalogs } from './i18n.js';
+import { catalogs, catalogSettings, detectProviders, editCatalogs } from './i18n.js';
 import { chooseLocales, installProvider, loadLocales } from './language-settings.js';
 import { runTranslation } from './translation.js';
 import type { SeoI18n } from '../languages.js';
@@ -62,16 +62,7 @@ export async function runLanguageMenu(options: CliOptions, path?: string) {
       provider = choice;
       if (action === 'provider') continue;
     }
-    const settings: SeoI18n = {
-      ...languages, provider, locales, defaultLocale: locales[0]!, pages: languages?.pages ?? {},
-    };
-    if (!languages && config?.metadata) {
-      const source = config.metadata.locale?.replaceAll('_','-') ?? locales[0]!;
-      settings.catalogs = { [source]: {
-        'seo.home.title': config.metadata.title,
-        'seo.home.description': config.metadata.description ?? '',
-      } };
-    }
+    const settings = { ...catalogSettings(config?.metadata, locales), provider };
     if (action === 'translate') {
       try { await runTranslation(await catalogs(process.cwd(), settings), settings.defaultLocale); }
       catch (error) { console.error(String(error)); }
@@ -123,7 +114,7 @@ async function translate(languages: SeoI18n) {
       if (key === -2) break;
       if (key === -1) {
         await model.save();
-        console.log('Saved i18n/' + locale + '.json');
+        console.log('Saved ' + model.directory + '/' + locale + '.json');
         break;
       }
       const name = [...model.keys][key]!;

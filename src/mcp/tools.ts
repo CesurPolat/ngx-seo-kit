@@ -1,5 +1,5 @@
 import { readFile, realpath } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { installGoogleTag } from '../analytics/google-tag.js';
 import { formatAuditReport, runSeoAudit } from '../audit/index.js';
 import { installSocialMetadata } from '../metadata/social-metadata.js';
@@ -117,9 +117,12 @@ export async function callMcpTool(
       const file = resolve(root, '.ngx-seo-kit/translation-job.json');
       if (await realpath(file) !== resolve(await realpath(root), '.ngx-seo-kit/translation-job.json'))
         throw Error('Translation job must be a workspace file.');
-      const {source,items} = JSON.parse(await readFile(file,'utf8'));
+      const {source,items,directory} = JSON.parse(await readFile(file,'utf8'));
       if (typeof source !== 'string' || !Array.isArray(items)) throw Error('Invalid translation job.');
-      return okResult({source,items});
+      if (directory !== undefined && (typeof directory !== 'string' || isAbsolute(directory)))
+        throw Error('Invalid translation catalog directory.');
+      if (directory !== undefined) confinePath(root, directory);
+      return okResult(directory === undefined ? { source, items } : { source, items, directory });
     }
     if (name === 'get_project_status') {
       const targetCwd = args.cwd ? confinePath(root, String(args.cwd)) : root;

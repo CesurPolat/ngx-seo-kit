@@ -4,6 +4,7 @@ import search from '@inquirer/search';
 import select from '@inquirer/select';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { installAgentSkill } from './skill-install.js';
+import { printPanel, waitForKeypress } from './terminal.js';
 import type { catalogs } from './i18n.js';
 import {
   listTranslationModels, translateText, translationServices,
@@ -86,11 +87,25 @@ export async function runTranslation(model: Model, source: string) {
   if (method === 'MCP' || method === 'AI Skill') {
     await mkdir('.ngx-seo-kit', { recursive: true });
     const file = '.ngx-seo-kit/translation-job.json';
-    await writeFile(file, JSON.stringify({ source, items }, null, 2) + '\n');
+    await writeFile(file, JSON.stringify({ source, directory: model.directory, items }, null, 2) + '\n');
     if (method === 'AI Skill') await installAgentSkill({ preserveExisting: true });
-    console.log(method === 'MCP' ? 'Ask your connected agent to call get_translation_job.' :
-      'Ask your agent to use .agents/skills/ngx-seo-kit/SKILL.md and read ' + file + '.');
-    console.log('Translate missing entries into i18n/<target>.json. Preserve placeholders and existing translations. No translations applied yet.');
+    const targets = [...new Set(items.map(item => item.target))];
+    const action = method === 'MCP'
+      ? 'Call get_translation_job in this workspace.'
+      : 'Use the ngx-seo-kit skill and read ' + file + '.';
+    printPanel('TRANSLATION JOB READY | ' + method, [
+      '  Job file    ' + file,
+      '  Catalogs    ' + model.directory + '/<target>.json',
+      '  Pending     ' + items.length + (items.length === 1 ? ' entry' : ' entries')
+        + ' across ' + targets.length + (targets.length === 1 ? ' language' : ' languages'),
+      '',
+      '  COPY INTO YOUR AGENT',
+      '  ' + action,
+      '  Fill only blank translations. Preserve placeholders and existing values.',
+      '',
+      '  Status      Awaiting agent. No translations applied yet.',
+    ]);
+    await waitForKeypress();
     return;
   }
   const connection = await chooseConnection(method);

@@ -54,7 +54,8 @@ test('extract, edit, save, re-extract and check missing routes',async t=>{
   assert.equal((await catalogs(cwd,{...i18n,provider:'none'})).keys.size,2);
   await writeFile(join(cwd,'package.json'),JSON.stringify({dependencies,devDependencies:{'@angular/localize':'1','@jsverse/transloco':'1'}}));
   const model = await catalogs(cwd,i18n);
-  assert.equal(model.missing.length,10);
+  assert.equal(model.missing.length,9);
+  assert.equal(model.files.get('en')?.name,'Name');
   assert.ok((await runSeoCheck({cwd})).errors.some(e=>e.includes('tr: hello')));
   const url = await new Promise<string>(resolve=>void editCatalogs(model,resolve));
   const html = await (await fetch(url)).text();
@@ -110,6 +111,11 @@ test('translation job includes only blank targets and can be read through MCP', 
   await writeFile(join(root,'.ngx-seo-kit/translation-job.json'),JSON.stringify({source:'en',items}));
   const response = await callMcpTool('get_translation_job',{},root);
   assert.deepEqual(response.structuredContent,{source:'en',items});
+  const jobFile = join(root, '.ngx-seo-kit/translation-job.json');
+  await writeFile(jobFile, JSON.stringify({ source: 'en', items, directory: 'public/i18n' }));
+  assert.equal((await callMcpTool('get_translation_job', {}, root)).structuredContent?.directory, 'public/i18n');
+  await writeFile(jobFile, JSON.stringify({ source: 'en', items, directory: '../outside' }));
+  assert.equal((await callMcpTool('get_translation_job', {}, root)).isError, true);
 });
 
 test('model discovery lists text models and follows Gemini pages', async () => {
@@ -209,4 +215,56 @@ test('a failed request keeps completed translations and leaves other catalogs in
   const next = await catalogs(root, i18n);
   assert.equal(next.files.get('tr')?.['seo.home.title'], 'Ana sayfa');
   assert.deepEqual(missingItems(next, 'en').map(item => item.key), ['seo.home.description']);
+});
+
+test('page translations use the application catalogs and preserve nested values', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'page-catalog-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'public/i18n');
+  await mkdir(dir, { recursive: true });
+  await mkdir(join(root, 'src'));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ dependencies: { '@ngx-translate/core': '18' } }));
+  await writeFile(join(root, 'src/home.html'), [
+    '<h1 translate="home.title">Choose your earbuds</h1>',
+    "<p>{{ 'home.greeting' | translate }}</p>",
+    "<p>{{ 'home.existing' | translate }}</p>",
+  ].join('\n'));
+  await writeFile(join(dir, 'en.json'), JSON.stringify({ home: { greeting: 'Hello {{name}}', existing: 'Existing' } }));
+  await writeFile(join(dir, 'tr.json'), JSON.stringify({ home: { existing: 'Var olan' } }));
+  const config = { ...i18n, pages: {} };
+  const model = await catalogs(root, config);
+  assert.equal(model.directory, 'public/i18n');
+  const items = missingItems(model, 'en');
+  assert.deepEqual(items, [
+    { key: 'home.greeting', text: 'Hello {{name}}', target: 'tr' },
+    { key: 'home.title', text: 'Choose your earbuds', target: 'tr' },
+  ]);
+
+  await applyTranslations(model, 'en', items, { service: 'DeepL', key: 'fixture' }, async (_url, init) => {
+    const [text] = JSON.parse(String(init?.body)).text;
+    return Response.json({ translations: [
+      { text: text === 'Hello {{name}}' ? 'Merhaba {{name}}' : 'Kulakligini sec' },
+    ] });
+  });
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'tr.json'), 'utf8')), {
+    home: { existing: 'Var olan', title: 'Kulakligini sec', greeting: 'Merhaba {{name}}' },
+  });
+  assert.deepEqual(missingItems(await catalogs(root, config), 'en'), []);
+});
+
+test('Angular Localize literals populate an existing Angular JSON translation envelope', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'angular-localize-catalog-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'src'));
+  await mkdir(join(root, 'messages'));
+  await writeFile(join(root, 'src/home.ts'), 'const greeting = $localize`:@@home.greeting:Welcome!`;');
+  await writeFile(join(root, 'messages/tr.json'), '{"locale":"tr","translations":{}}');
+  const model = await catalogs(root, { ...i18n, pages: {}, catalogDir: 'messages', provider: 'angular-localize' });
+  assert.equal(model.files.get('en')?.['home.greeting'], 'Welcome!');
+  model.files.get('tr')!['home.greeting'] = 'Hos geldiniz!';
+  await model.save(['tr']);
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'messages/tr.json'), 'utf8')), {
+    locale: 'tr', translations: { 'home.greeting': 'Hos geldiniz!' },
+  });
+  await assert.rejects(catalogs(root, { ...i18n, catalogDir: '../outside' }), /inside the workspace/);
 });

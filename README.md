@@ -202,8 +202,8 @@ MIT
 Open **Languages & translations** in the interactive CLI.
 
 - **Select provider** offers npm installation for missing packages. Declining leaves the current selection unchanged. Installation alone does not configure Angular. Set `metadata.i18n.provider` to `none`, `ngx-translate`, `transloco` or `angular-localize` for a persistent default.
-- **Supported languages** uses Space to toggle languages and Enter to select a source. The CLI stores the list, source first, in `.ngx-seo-kit/languages.json`. This controls interactive catalogs only. Configure routes separately for SEO. Deselecting a language keeps its catalog.
-- **Extract** merges keys. **Edit translations** opens the terminal or side-by-side editor.
+- **Supported languages** uses Space to toggle languages and Enter to select a source. The CLI stores the list, source first, in `.ngx-seo-kit/languages.json`. These preferences apply to the CLI catalog commands. Configure routes separately for SEO. Deselecting a language keeps its catalog.
+- **Extract** merges SEO and in-page translation keys. **Edit translations** opens the terminal or side-by-side editor.
 - **Translate** fills blank targets that have source text. Choose a method, then search the model catalog for OpenRouter, OpenAI or Gemini, or enter a model ID. DeepL exposes a translation mode. The confirmation shows the selected method and model before sending any catalog text. If a request fails, completed translations are saved so you can retry the remaining ones.
 
 | Method | Environment variables |
@@ -214,6 +214,21 @@ Open **Languages & translations** in the interactive CLI.
 | Gemini API | GEMINI_API_KEY (optional default: GEMINI_MODEL) |
 
 **MCP** and **AI Skill** prepare a local task in `.ngx-seo-kit/translation-job.json`. This file contains source text. Review before sharing. Ask your connected coding agent to call `get_translation_job` or read the task with the project skill, then apply it with its workspace editor. Existing skills are preserved. The CLI does not start a separate AI agent.
+
+### In-page translations
+
+Use the same catalogs for component messages and SEO text. For ngx-translate or Transloco, put the original text in the source locale JSON and reference its key in the template. For a plain-text ngx-translate directive, the CLI also seeds an empty source entry from the element text.
+
+```html
+<h1 translate="home.title">Choose your earbuds</h1>
+<p>{{ 'home.description' | translate }}</p>
+```
+
+The extractor also reads plain Angular i18n elements with custom IDs and static `$localize` messages with custom IDs. Complex ICU messages and interpolated Angular i18n templates should go through Angular?s extractor. Existing Angular JSON translation envelopes are preserved.
+
+The CLI looks for i18n, public/i18n, then src/assets/i18n. Set metadata.i18n.catalogDir to match your Angular loader if you use a different directory. Catalogs may contain dotted keys or nested objects. Your Angular provider continues to render the page text from those files.
+
+### Localized SEO routes
 
 Add a page group for each set of translated routes in your SEO config.
 
@@ -234,7 +249,7 @@ export default {
 
 Use a root origin, canonical locale codes and absolute paths without trailing slashes except for root. Each group must include every locale exactly once. The default locale supplies x-default.
 
-1. Run `npx ngx-seo-kit i18n extract` from the project root. This merges static keys from src HTML and TS into flat i18n/LOCALE.json files. Supported patterns include translate and transloco pipes, literal .instant() and .translate() calls, and Angular explicit @@ IDs. Add dynamic keys manually. Nested catalogs are rejected.
+1. Run `npx ngx-seo-kit i18n extract` from the project root. This merges static keys from src HTML and TS into flat i18n/LOCALE.json files. Supported patterns include translate and transloco pipes, literal .instant() and .translate() calls, and Angular explicit @@ IDs. Add dynamic keys manually. Nested JSON catalogs retain their existing layout.
 2. Run `npx ngx-seo-kit i18n --gui` or select **Edit translations** in Webquirer. Save the table to update the catalogs. Run `npx ngx-seo-kit check` to find empty or missing strings.
 3. Import the generated JSON files as en and tr in your Angular app. Pass the same metadata to the runtime with `i18n: { ...metadata.i18n, catalogs: { en, tr } }`. The runtime reads seo.home.title and seo.home.description on navigation. Sitemap generation uses the page groups independently of the text catalogs.
 

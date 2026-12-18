@@ -1,5 +1,7 @@
 export interface SeoI18n {
   provider?: 'none' | 'ngx-translate' | 'transloco' | 'angular-localize';
+  /** Workspace-relative directory containing the application translation catalogs. */
+  catalogDir?: string;
   defaultLocale: string;
   locales: string[];
   pages: Record<string, Record<string, string>>;
