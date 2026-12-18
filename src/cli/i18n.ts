@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,12 @@ import { spawn } from 'node:child_process';
 import { fileExists, findConfig, loadConfig, validateConfig } from './config.js';
 import { languageIndex, type SeoI18n } from '../languages.js';
 import { readCatalog } from './catalog-json.js';
-import { extractUiText, type UiText } from './ui-text.js';
+import {
+  extractComponentBoundData,
+  extractComponentTemplateUrl,
+  extractUiText,
+  type UiText,
+} from './ui-text.js';
 import { loadLocales } from './language-settings.js';
 import type { NgxSeoConfig } from '../types.js';
 import type { SeoMetadata } from '../metadata/types.js';
@@ -122,6 +127,24 @@ export async function catalogs(root: string, config: CatalogSettings, selected?:
       for (const message of extractUiText(name, text)) {
         uiText.set(message.key, message);
         marked.set(message.key, message.text);
+      }
+    }
+    if (name.endsWith('.ts') && text.includes('@Component')) {
+      const templateUrl = extractComponentTemplateUrl(name, text);
+      let companionHtml: string | undefined;
+      if (templateUrl) {
+        const htmlPath = resolve(dirname(resolve(src, name)), templateUrl);
+        companionHtml = await readFile(htmlPath, 'utf8').catch(() => undefined);
+      }
+      const bound = extractComponentBoundData(name, text, companionHtml);
+      for (const item of bound.keys) {
+        if (sources.includes(item.provider)) keys.add(item.key);
+      }
+      if (config.includeUiText) {
+        for (const message of bound.uiText) {
+          uiText.set(message.key, message);
+          marked.set(message.key, message.text);
+        }
       }
     }
     if (name.endsWith('.ts') && sources.includes('angular-localize') && text.includes('$localize')) {

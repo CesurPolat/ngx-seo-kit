@@ -1,10 +1,13 @@
 declare module '@angular/core' {
   export interface EnvironmentProviders {}
+  export class EnvironmentInjector {}
   export class DestroyRef { onDestroy(callback: () => void): () => void; }
   export class InjectionToken<T> { constructor(description: string); }
+  export const APP_INITIALIZER: unknown;
   export const ENVIRONMENT_INITIALIZER: unknown;
   export function Injectable(options?: { providedIn?: string }): ClassDecorator;
   export function inject<T>(token: unknown): T;
+  export function runInInjectionContext<T>(injector: EnvironmentInjector, fn: () => T): T;
   export function makeEnvironmentProviders(providers: unknown[]): EnvironmentProviders;
 }
 

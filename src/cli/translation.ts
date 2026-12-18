@@ -1,3 +1,4 @@
+import checkbox from '@inquirer/checkbox';
 import confirm from '@inquirer/confirm';
 import input from '@inquirer/input';
 import search from '@inquirer/search';
@@ -14,10 +15,12 @@ import {
 type Model = Awaited<ReturnType<typeof catalogs>>;
 type Service = keyof typeof translationServices;
 
-export function missingItems(model: Model, source: string) {
+export function missingItems(model: Model, source: string, targets?: readonly string[]) {
+  const allowed = targets ? new Set(targets) : undefined;
   const items: TranslationItem[] = [];
   for (const [target, data] of model.files) {
     if (target === source) continue;
+    if (allowed && !allowed.has(target)) continue;
     for (const key of model.keys) {
       const text = model.files.get(source)?.[key];
       if (text?.trim() && !data[key]?.trim()) items.push({ target, key, text });
@@ -74,16 +77,34 @@ async function chooseConnection(service: Service): Promise<TranslationConnection
 }
 
 export async function runTranslation(model: Model, source: string) {
+  const allItems = missingItems(model, source);
+  if (!allItems.length) {
+    console.log('Nothing to translate. Fill source values in ' + source + ' and select at least one other language.');
+    return;
+  }
+  const counts = new Map<string, number>();
+  for (const item of allItems) counts.set(item.target, (counts.get(item.target) ?? 0) + 1);
+  const availableTargets = [...counts.keys()];
+  let selectedTargets = availableTargets;
+  if (availableTargets.length > 1) {
+    const names = new Intl.DisplayNames(['en'], { type: 'language' });
+    selectedTargets = await checkbox<string>({
+      message: 'Translate | Select target languages (Space to toggle, Enter to continue)',
+      pageSize: 15,
+      choices: availableTargets.map(code => ({
+        name: (names.of(code) ?? code) + ' (' + code + ') — ' + counts.get(code) + ' missing',
+        value: code,
+        checked: true,
+      })),
+      validate: values => values.length > 0 || 'Choose at least one target language.',
+    });
+  }
+  const items = missingItems(model, source, selectedTargets);
   const method = await select<Service | 'MCP' | 'AI Skill' | 'Back'>({
     message: 'Translate | Choose method',
     choices: ['DeepL', 'OpenRouter', 'OpenAI API', 'Gemini API', 'MCP', 'AI Skill', 'Back'] as const,
   });
   if (method === 'Back') return;
-  const items = missingItems(model, source);
-  if (!items.length) {
-    console.log('Nothing to translate. Fill source values in ' + source + ' and select at least one other language.');
-    return;
-  }
   if (method === 'MCP' || method === 'AI Skill') {
     await mkdir('.ngx-seo-kit', { recursive: true });
     const file = '.ngx-seo-kit/translation-job.json';
@@ -132,6 +153,7 @@ export async function applyTranslations(
       model.files.get(item.target)![item.key] = value;
       changed.add(item.target);
       completed++;
+      console.log('[' + completed + '/' + items.length + '] ' + item.target + ' · ' + item.key);
     }
   } finally {
     if (changed.size) {

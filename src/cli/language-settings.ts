@@ -48,12 +48,30 @@ export async function loadLocales(base?: SeoI18n, locale?: string) {
     [base.defaultLocale,...base.locales.filter(l=>l!==base.defaultLocale)] : [locale?.replaceAll('_','-') || 'en-US'];
 }
 
+export const presetLocales = [
+  'en-US', 'en-GB', 'en-AU', 'en-CA',
+  'tr-TR', 'de-DE', 'de-AT', 'de-CH',
+  'fr-FR', 'fr-CA', 'es-ES', 'es-MX', 'es-419',
+  'it-IT', 'pt-BR', 'pt-PT', 'nl-NL', 'nl-BE',
+  'pl-PL', 'ru-RU', 'uk-UA', 'cs-CZ', 'sk-SK',
+  'ro-RO', 'hu-HU', 'bg-BG', 'hr-HR', 'sr-RS', 'sl-SI',
+  'sv-SE', 'nb-NO', 'da-DK', 'fi-FI', 'is-IS',
+  'el-GR', 'lt-LT', 'lv-LV', 'et-EE',
+  'ca-ES', 'eu-ES', 'gl-ES', 'ga-IE',
+  'ar-SA', 'ar-AE', 'ar-EG', 'he-IL', 'fa-IR', 'ur-PK',
+  'az-AZ', 'kk-KZ', 'uz-UZ', 'ka-GE',
+  'ja-JP', 'ko-KR', 'zh-CN', 'zh-TW', 'zh-HK',
+  'hi-IN', 'bn-BD', 'ta-IN', 'id-ID', 'ms-MY', 'vi-VN', 'th-TH', 'fil-PH',
+  'sw-KE', 'af-ZA',
+] as const;
+
 export async function chooseLocales(current:string[], configured:string[] = []) {
-  const codes = new Set([...current,...configured,...'en-US tr-TR de-DE fr-FR es-ES it-IT pt-BR pt-PT nl-NL pl-PL ru-RU uk-UA ar-SA ja-JP ko-KR zh-CN zh-TW hi-IN id-ID vi-VN sv-SE el-GR fa-IR az-AZ'.split(' ')]);
+  const codes = new Set([...current, ...configured, ...presetLocales]);
   const names = new Intl.DisplayNames(['en'],{type:'language'});
   const locales = await checkbox<string>({
     message:'Supported languages | Space to toggle, Enter to continue',
-    choices:[...codes].map(code=>({name:names.of(code)+' ('+code+')',value:code,checked:current.includes(code)})),
+    pageSize: 15,
+    choices:[...codes].map(code=>({name:(names.of(code) ?? code)+' ('+code+')',value:code,checked:current.includes(code)})),
     validate: values=>values.length>0 || 'Choose at least one language.',
   });
   const action = await select({message:'Source language',choices:[
@@ -63,11 +81,14 @@ export async function chooseLocales(current:string[], configured:string[] = []) 
   ]});
   if (action === 'back') return current;
   if (action === 'custom') {
+    const parseExtra = (value: string) => value.split(',').map(v => v.trim()).filter(Boolean);
     const extra = await input({message:'Additional locales (comma separated)',validate:value=>{
-      try {validateLocales([...locales,...value.split(',').map(v=>v.trim())]);return true;}
+      const added = parseExtra(value);
+      if (!added.length) return 'Enter at least one locale code such as en-GB,fr-CA.';
+      try {validateLocales([...locales,...added]);return true;}
       catch {return 'Use distinct locale codes such as en-GB,fr-CA.';}
     }});
-    locales.push(...extra.split(',').map(v=>v.trim()));
+    locales.push(...parseExtra(extra));
   }
   validateLocales(locales);
   const source = action === 'custom' ? await select<string>({message:'Source language',choices:locales}) : action;

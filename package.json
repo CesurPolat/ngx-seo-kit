@@ -58,7 +58,7 @@
     "docs:dev": "vitepress dev docs-src",
     "docs:build": "vitepress build docs-src",
     "docs:preview": "vitepress preview docs-src",
-    "test": "npm run build && node --test dist/test/menu.test.js dist/test/localization.test.js dist/test/sitemap.test.js dist/test/analytics.test.js dist/test/metadata.test.js dist/test/metadata-runtime.test.js dist/test/json-ld.test.js dist/test/seo-build.test.js dist/test/seo-check.test.js dist/test/audit.test.js dist/test/mcp.test.js dist/test/seo-05.test.js dist/test/route-export.test.js",
+    "test": "npm run build && node --test dist/test/menu.test.js dist/test/localization.test.js dist/test/locale-runtime.test.js dist/test/sitemap.test.js dist/test/analytics.test.js dist/test/metadata.test.js dist/test/metadata-runtime.test.js dist/test/json-ld.test.js dist/test/seo-build.test.js dist/test/seo-check.test.js dist/test/audit.test.js dist/test/mcp.test.js dist/test/seo-05.test.js dist/test/route-export.test.js",
     "prepack": "npm test"
   },
   "devDependencies": {

@@ -8,6 +8,7 @@ import { createLocalBusinessJsonLd, generateSitemap, runSeoCheck } from '../src/
 import { catalogs, editCatalogs } from '../src/cli/i18n.js';
 import { SeoMetadataRuntime } from '../src/metadata/runtime.js';
 import { applyTranslations, missingItems } from '../src/cli/translation.js';
+import { presetLocales } from '../src/cli/language-settings.js';
 import { listTranslationModels, translateText, type TranslationConnection } from '../src/cli/translation-api.js';
 import { readFile } from 'node:fs/promises';
 import { validateLocales } from '../src/cli/language-settings.js';
@@ -318,4 +319,89 @@ test('opt-in CLI UI extraction feeds application text to translation without edi
   const after = await catalogs(root, settings);
   assert.equal(after.files.get('tr')?.[first.key], 'Indir');
   assert.equal(missingItems(after, 'en').length, 8);
+});
+
+test('extracts template-bound component arrays for both raw UI text and translated keys', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ts-bound-extract-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'src/app'), { recursive: true });
+  await writeFile(
+    join(root, 'src/app/faq.html'),
+    '@for (item of questions; track item.q) { <details><summary>{{item.q}}</summary><p>{{item.a}}</p></details> }\n' +
+    '@for (item of wired; track item.q) { <details><summary>{{item.q | translate}}</summary><p>{{item.a | translate}}</p></details> }',
+  );
+  await writeFile(
+    join(root, 'src/app/faq.ts'),
+    [
+      "@Component({ selector: 'app-faq', templateUrl: './faq.html' })",
+      'export class Faq {',
+      "  protected readonly repo = 'https://example.com/repo';",
+      '  protected readonly questions = [',
+      "    { q: 'Is it free?', a: 'Yes, open source.' },",
+      '  ];',
+      '  protected readonly wired = [',
+      "    { q: 'faq.1.q', a: 'faq.1.a' },",
+      '  ];',
+      '}',
+    ].join('\n'),
+  );
+
+  const keyOnly = await catalogs(root, { ...i18n, pages: {}, provider: 'ngx-translate' });
+  assert.ok(keyOnly.keys.has('faq.1.q'));
+  assert.ok(keyOnly.keys.has('faq.1.a'));
+  assert.equal(keyOnly.uiText.length, 0);
+
+  const withUi = await catalogs(root, { ...i18n, pages: {}, provider: 'ngx-translate', includeUiText: true });
+  assert.deepEqual(
+    withUi.uiText.map(item => item.text).sort(),
+    ['Is it free?', 'Yes, open source.'],
+  );
+  assert.ok(withUi.uiText.every(item => !item.text.includes('https://example.com')));
+});
+
+test('extracts visible text inside @switch/@case blocks and interpolated sentences while skipping translated ones', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'switch-interp-extract-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'src/app'), { recursive: true });
+  await writeFile(
+    join(root, 'src/app/modes.html'),
+    [
+      '<h3>',
+      '  @switch (mode()) {',
+      '    @case (0) { Quiet the room. }',
+      '    @case (1) { {{ \'modes.adapt\' | translate }} }',
+      '    @default { Let the room in. }',
+      '  }',
+      '</h3>',
+      '<p>Explore the {{ devices.length }} models we support.</p>',
+      '<p>{{ \'already.wired\' | translate: { count: devices.length } }}</p>',
+    ].join('\n'),
+  );
+
+  const model = await catalogs(root, { ...i18n, pages: {}, provider: 'ngx-translate', includeUiText: true });
+  assert.ok(model.keys.has('modes.adapt'));
+  assert.ok(model.keys.has('already.wired'));
+  assert.deepEqual(
+    model.uiText.map(item => item.text).sort(),
+    ['Explore the {{ devices.length }} models we support.', 'Let the room in.', 'Quiet the room.'],
+  );
+});
+
+test('presetLocales are all valid canonical BCP-47 tags and missingItems filters by selected targets', async t => {
+  assert.ok(presetLocales.length >= 60);
+  assert.deepEqual(validateLocales([...presetLocales]), [...presetLocales]);
+
+  const root = await mkdtemp(join(tmpdir(), 'target-filter-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'i18n'));
+  await writeFile(join(root, 'i18n/en-US.json'), '{"home.title":"Hello"}');
+  const model = await catalogs(root, {
+    defaultLocale: 'en-US',
+    locales: ['en-US', 'tr-TR', 'de-DE', 'ja-JP'],
+    pages: {},
+  });
+  assert.deepEqual(
+    missingItems(model, 'en-US', ['tr-TR', 'ja-JP']).map(item => item.target),
+    ['tr-TR', 'ja-JP'],
+  );
 });

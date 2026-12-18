@@ -92,7 +92,7 @@ export async function runLanguageMenu(options: CliOptions, path?: string) {
 async function translate(languages: SeoI18n) {
   while (true) {
     const locale = await select({
-      message: 'Translate | Select language',
+      message: 'Edit translations | Select language',
       choices: [
         ...languages.locales.map(code => ({
           name: code + (code === languages.defaultLocale ? ' (default)' : ''), value: code,
