@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { createLocalBusinessJsonLd, generateSitemap, runSeoCheck } from '../src/index.js';
 import { catalogs, editCatalogs } from '../src/cli/i18n.js';
 import { SeoMetadataRuntime } from '../src/metadata/runtime.js';
-
+import { translateText, missingItems } from '../src/cli/translation.js';
+import { validateLocales } from '../src/cli/language-settings.js';
+import { callMcpTool } from '../src/mcp/tools.js';
 const siteUrl = 'https://example.com';
 const routes = ['/en','/tr'];
 const i18n = { locales: ['en','tr'], defaultLocale:'en', pages:{ home:{en:'/en',tr:'/tr'} } };
@@ -87,4 +89,42 @@ test('check rejects inconsistent NAP for a location and allows multiple branches
     await writeFile(join(cwd,streetAddress+'.cjs'),'module.exports='+JSON.stringify({siteUrl,sitemap:{routes},metadata:{title:'Shop',jsonLd}}));
     assert.equal((await runSeoCheck({cwd,config:streetAddress+'.cjs'})).errors.some(e=>e.includes('NAP')),streetAddress==='Main');
   }
+});
+
+
+test('translation job includes only blank targets and can be read through MCP', async t => {
+  const root = await mkdtemp(join(tmpdir(),'translate-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  assert.throws(()=>validateLocales(['en','en']));
+  assert.throws(()=>validateLocales(['../bad']));
+  const model = await catalogs(root,i18n);
+  const en = model.files.get('en')!;
+  en['seo.home.title']='Home';
+  en['seo.home.description']='Description';
+  model.files.get('tr')!['seo.home.description']='Existing';
+  const items = missingItems(model,'en');
+  assert.deepEqual(items,[{key:'seo.home.title',text:'Home',target:'tr'}]);
+  await mkdir(join(root,'.ngx-seo-kit'));
+  await writeFile(join(root,'.ngx-seo-kit/translation-job.json'),JSON.stringify({source:'en',items}));
+  const response = await callMcpTool('get_translation_job',{},root);
+  assert.deepEqual(response.structuredContent,{source:'en',items});
+});
+
+test('translation APIs use expected hosts, parse replies and reject placeholder loss', async t=>{
+  for(const key of ['DEEPL_API_KEY','OPENROUTER_API_KEY','OPENROUTER_MODEL','OPENAI_API_KEY','OPENAI_MODEL','GEMINI_API_KEY','GEMINI_MODEL']){
+    const original = process.env[key];
+    process.env[key]='fixture';
+    t.after(()=>{if(original===undefined) delete process.env[key]; else process.env[key]=original;});
+  }
+  const item={key:'welcome',text:'Hello {{name}}',target:'tr-TR'};
+  const text='Merhaba {{name}}';
+  for (const [method,host] of [['DeepL','api.deepl.com'],['OpenRouter','openrouter.ai'],['OpenAI API','api.openai.com'],['Gemini API','generativelanguage.googleapis.com']] as const) {
+    const value = await translateText(method,item,'en-US',async(url,init)=>{
+      assert.equal(new URL(String(url)).hostname,host);
+      assert.ok(String(init?.body).includes(item.text));
+      return Response.json({translations:[{text}],choices:[{message:{content:text}}],candidates:[{content:{parts:[{text}]}}]});
+    });
+    assert.equal(value,text);
+  }
+  await assert.rejects(translateText('DeepL',item,'en-US',async()=>Response.json({translations:[{text:'Hello'}]})),/placeholders/);
 });

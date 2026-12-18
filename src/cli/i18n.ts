@@ -67,8 +67,9 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
     const data = JSON.parse(raw);
     if (!data || typeof data !== 'object' || Array.isArray(data) || Object.values(data).some(v => typeof v !== 'string'))
       throw Error('Expected a flat string catalog for ' + locale);
-    files.set(locale,Object.assign(Object.create(null),data));
-    Object.keys(data).forEach(key => keys.add(key));
+    const values = Object.assign(Object.create(null),config.catalogs?.[locale],data);
+    files.set(locale,values);
+    Object.keys(values).forEach(key => keys.add(key));
   }
   const missing: string[] = [];
   for (const [locale,data] of files) for (const key of keys) {

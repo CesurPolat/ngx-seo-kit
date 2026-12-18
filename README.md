@@ -199,7 +199,21 @@ MIT
 
 ## Localized pages and translation editor
 
-In the interactive CLI, open **Languages & translations**. **Select provider** lists translation packages declared in package.json. With no provider, only SEO and existing catalog keys are used. When multiple packages are detected, the menu asks which one to use. Non-interactive commands scan declared providers unless configured explicitly. Set `metadata.i18n.provider` to `none`, `ngx-translate`, `transloco` or `angular-localize` for a persistent default. **Extract** merges keys into catalogs. **Translate** opens the manual editor for a locale or the side-by-side browser editor. Without i18n configuration, enter comma-separated locale codes to work on catalogs only. This does not create routes or change your SEO configuration.
+Open **Languages & translations** in the interactive CLI.
+
+- **Select provider** offers npm installation for missing packages. Declining leaves the current selection unchanged. Installation alone does not configure Angular. Set `metadata.i18n.provider` to `none`, `ngx-translate`, `transloco` or `angular-localize` for a persistent default.
+- **Supported languages** uses Space to toggle languages and Enter to select a source. The CLI stores the list, source first, in `.ngx-seo-kit/languages.json`. This controls interactive catalogs only. Configure routes separately for SEO. Deselecting a language keeps its catalog.
+- **Extract** merges keys. **Edit translations** opens the terminal or side-by-side editor.
+- **New Translate** fills blank targets with nonempty source text. API mode asks for confirmation before sending one request per missing value. Set environment variables before starting the CLI. No API key is saved in the project.
+
+| Method | Environment variables |
+| --- | --- |
+| DeepL | DEEPL_API_KEY |
+| OpenRouter | OPENROUTER_API_KEY, OPENROUTER_MODEL |
+| OpenAI API | OPENAI_API_KEY, OPENAI_MODEL |
+| Gemini API | GEMINI_API_KEY, GEMINI_MODEL (bare model ID) |
+
+**MCP** and **AI Skill** prepare a local task in `.ngx-seo-kit/translation-job.json`. This file contains source text. Review before sharing. Ask your connected coding agent to call `get_translation_job` or read the task with the project skill, then apply it with its workspace editor. Existing skills are preserved. The CLI does not start a separate AI agent.
 
 Add a page group for each set of translated routes in your SEO config.
 

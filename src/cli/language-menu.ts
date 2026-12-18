@@ -2,7 +2,9 @@ import input from '@inquirer/input';
 import select from '@inquirer/select';
 import { validateConfig } from './config.js';
 import { catalogs, detectProviders, editCatalogs } from './i18n.js';
-import { languageIndex, type SeoI18n } from '../languages.js';
+import { chooseLocales, installProvider, loadLocales } from './language-settings.js';
+import { newTranslation } from './translation.js';
+import type { SeoI18n } from '../languages.js';
 import { menuState } from './menu-state.js';
 import type { CliOptions } from './options.js';
 type Provider = NonNullable<SeoI18n['provider']>;
@@ -13,63 +15,68 @@ const labels: Record<Provider, string> = {
   'angular-localize': '@angular/localize',
 };
 
-function catalogLocales(value: string): SeoI18n {
-  const locales = value.split(',').map(code => code.trim().replaceAll('_', '-'));
-  const config = { locales, defaultLocale: locales[0] ?? '', pages: {} };
-  languageIndex(config, 'https://example.com');
-  return config;
-}
-
-
 export async function runLanguageMenu(options: CliOptions, path?: string) {
   const { config, configured } = await menuState(options, path);
   if (configured && !config) throw Error('Cannot load SEO config. Run ngx-seo-kit check for details.');
   if (config?.metadata?.i18n) validateConfig(config, path ?? 'SEO config');
-  let languages = config?.metadata?.i18n;
+  const languages = config?.metadata?.i18n;
+  let locales = await loadLocales(languages, config?.metadata?.locale);
   const detected = await detectProviders(process.cwd());
   let provider = languages?.provider ?? (detected.length > 1 ? undefined : detected[0] ?? 'none');
-  const available = new Set<Provider>(['none', ...detected]);
-  if (provider) available.add(provider);
   while (true) {
     const action = await select({
       message: 'Languages & translations',
       choices: [
         { name: 'Select provider (' + (provider ? labels[provider] : 'multiple detected') + ')', value: 'provider',
-          description: detected.length ? 'Choose a project provider or None for catalogs only.' : 'No translation package detected. Only SEO and catalog keys are available.' },
+          description: 'Select a provider or approve installation of a missing package.' },
+        { name: 'Supported languages (' + locales.join(', ') + ')', value: 'languages' },
         { name: 'Extract', value: 'extract', description: 'Merge static keys into i18n/*.json without replacing translated values.' },
-        { name: 'Translate', value: 'translate', description: 'Choose a language and edit its translations.' },
+        { name: 'New Translate', value: 'new' },
+        { name: 'Edit translations', value: 'translate', description: 'Choose a language and edit its translations.' },
         { name: 'Back to main menu', value: 'back' },
       ],
     });
     if (action === 'back') return;
+    if (action === 'languages') {
+      locales = await chooseLocales(locales, languages?.locales);
+      continue;
+    }
     if (action === 'provider' || !provider) {
       const choice = await select<Provider | 'back'>({
         message: 'Select provider',
         default: provider ?? detected[0]!,
         choices: [
-          ...[...available].map(value => ({ name: labels[value], value })),
+          ...(Object.keys(labels) as Provider[]).map(value => ({
+            name: labels[value] + (value !== 'none' && !detected.includes(value) ? ' (not installed)' : ''), value,
+          })),
           { name: 'Back', value: 'back' },
         ],
       });
       if (choice === 'back') continue;
+      if (choice !== 'none' && !detected.includes(choice)) {
+        try {
+          if (!await installProvider(choice)) continue;
+          detected.push(choice);
+        } catch (error) { console.error(String(error)); continue; }
+      }
       provider = choice;
       if (action === 'provider') continue;
     }
-    if (!languages) {
-      const value = await input({
-        message: 'Catalog locales, default first (comma separated, e.g. en-US,tr-TR). Type back to return',
-        default: config?.metadata?.locale?.replaceAll('_', '-') ?? '',
-        validate: text => {
-          if (text.trim() === 'back') return true;
-          try { catalogLocales(text); return true; }
-          catch { return 'Enter distinct locale codes such as en-US,tr-TR.'; }
-        },
-      });
-      if (value.trim() === 'back') continue;
-      languages = catalogLocales(value);
-      console.log('Catalogs only. Configure metadata.i18n for localized SEO routes.');
+    const settings: SeoI18n = {
+      ...languages, provider, locales, defaultLocale: locales[0]!, pages: languages?.pages ?? {},
+    };
+    if (!languages && config?.metadata) {
+      const source = config.metadata.locale?.replaceAll('_','-') ?? locales[0]!;
+      settings.catalogs = { [source]: {
+        'seo.home.title': config.metadata.title,
+        'seo.home.description': config.metadata.description ?? '',
+      } };
     }
-    const settings = { ...languages, provider };
+    if (action === 'new') {
+      try { await newTranslation(await catalogs(process.cwd(), settings), settings.defaultLocale); }
+      catch (error) { console.error(String(error)); }
+      continue;
+    }
     if (action === 'extract') {
       const model = await catalogs(process.cwd(), settings);
       if (model.keys.size) await model.save();
