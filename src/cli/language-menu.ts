@@ -1,7 +1,7 @@
 import input from '@inquirer/input';
 import select from '@inquirer/select';
 import { validateConfig } from './config.js';
-import { catalogs, catalogSettings, detectProviders, editCatalogs } from './i18n.js';
+import { catalogs, catalogSettings, detectProviders, editCatalogs, saveExtraction } from './i18n.js';
 import { chooseLocales, installProvider, loadLocales } from './language-settings.js';
 import { runTranslation } from './translation.js';
 import type { SeoI18n } from '../languages.js';
@@ -30,7 +30,7 @@ export async function runLanguageMenu(options: CliOptions, path?: string) {
         { name: 'Select provider (' + (provider ? labels[provider] : 'multiple detected') + ')', value: 'provider',
           description: 'Select a provider or approve installation of a missing package.' },
         { name: 'Supported languages (' + locales.join(', ') + ')', value: 'languages' },
-        { name: 'Extract', value: 'extract', description: 'Merge static keys into i18n/*.json without replacing translated values.' },
+        { name: 'Extract', value: 'extract', description: 'Extract marked translation keys or text visible in the UI.' },
         { name: 'Translate', value: 'translate' },
         { name: 'Edit translations', value: 'edit', description: 'Choose a language and edit its translations.' },
         { name: 'Back to main menu', value: 'back' },
@@ -69,9 +69,20 @@ export async function runLanguageMenu(options: CliOptions, path?: string) {
       continue;
     }
     if (action === 'extract') {
-      const model = await catalogs(process.cwd(), settings);
-      if (model.keys.size) await model.save();
-      console.log('Extracted ' + model.keys.size + ' keys per locale. Missing translations: ' + model.missing.length);
+      const scope = await select({
+        message: 'Extract | Choose source',
+        choices: [
+          { name: 'Marked translation keys', value: 'marked' },
+          { name: 'Include visible UI text', value: 'ui' },
+          { name: 'Back', value: 'back' },
+        ],
+      });
+      if (scope === 'back') continue;
+      const includeUiText = scope === 'ui';
+      try {
+        const model = await catalogs(process.cwd(), { ...settings, includeUiText });
+        await saveExtraction(model, includeUiText);
+      } catch (error) { console.error(String(error)); }
     } else {
       await translate(settings);
     }

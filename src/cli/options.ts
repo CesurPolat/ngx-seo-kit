@@ -178,7 +178,7 @@ export function printHelp(): void {
   console.log(`ngx-seo-kit Angular SEO toolkit
 
 Usage:
-  ngx-seo-kit i18n extract [--config path]
+  ngx-seo-kit i18n extract [--ui-text] [--config path]
   ngx-seo-kit i18n --gui [--config path]
   npx ngx-seo-kit [options]
   npx ngx-seo-kit generate [options]

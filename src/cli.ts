@@ -55,8 +55,10 @@ async function main(): Promise<void> {
     const args = process.argv.slice(3);
     const extract = args[0] === 'extract';
     if (!extract && !args.includes('--gui')) throw Error('Use i18n extract or i18n --gui');
-    const flags = parseArguments(extract ? args.slice(1) : args);
-    return (await import('./cli/i18n.js')).runI18n(Boolean(flags.gui), flags.config);
+    const includeUiText = extract && args.includes('--ui-text');
+    const flags = parseArguments(extract ? args.slice(1).filter(arg => arg !== '--ui-text') : args);
+    if (includeUiText && flags.gui) throw Error('Use --ui-text with catalog extraction.');
+    return (await import('./cli/i18n.js')).runI18n(Boolean(flags.gui), flags.config, '*', includeUiText);
   }
   const options = parseArguments(process.argv.slice(2));
 

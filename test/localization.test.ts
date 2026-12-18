@@ -1,8 +1,9 @@
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createLocalBusinessJsonLd, generateSitemap, runSeoCheck } from '../src/index.js';
 import { catalogs, editCatalogs } from '../src/cli/i18n.js';
 import { SeoMetadataRuntime } from '../src/metadata/runtime.js';
@@ -267,4 +268,54 @@ test('Angular Localize literals populate an existing Angular JSON translation en
     locale: 'tr', translations: { 'home.greeting': 'Hos geldiniz!' },
   });
   await assert.rejects(catalogs(root, { ...i18n, catalogDir: '../outside' }), /inside the workspace/);
+});
+
+test('opt-in CLI UI extraction feeds application text to translation without editing templates', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ui-extract-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'src'));
+  await mkdir(join(root, '.ngx-seo-kit'));
+  await writeFile(join(root, '.ngx-seo-kit/languages.json'), '["en","tr"]');
+  const template = [
+    '<main>',
+    '<h1 id="hero-title">Your sound.<br><em>Your desktop.</em></h1>',
+    '<p>Music &amp; audio</p>',
+    '<a href="#settings">Settings</a><button type="button">Download</button>',
+    '<label for="name">Your name</label><input id="name" placeholder="Not tag text">',
+    '<ul><li>Low latency</li></ul>',
+    '<div hidden><p>Hidden message</p></div>',
+    '<style>.example { color: red }</style><script>const message = "Ignore";</script>',
+    '<p i18n="@@existing">Already marked</p><span translate="existing.key">Already translated</span>',
+    '<div>{{ expression }}</div>',
+    '@if (show) { <small>Help</small> }',
+    '</main>',
+  ].join('\n');
+  await writeFile(join(root, 'src/page.html'), template);
+  await writeFile(join(root, 'src/inline.ts'), "@Component({template:'<footer>Contact us</footer>'})\nclass Inline {}");
+  const cli = resolve('dist/src/cli.js');
+  function extract(...args: string[]) {
+    const result = spawnSync(process.execPath, [cli, 'i18n', 'extract', ...args], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  }
+  assert.match(extract(), /Extracted 0 keys/);
+  const output = extract('--ui-text');
+  assert.match(output, /src\/page\.html:2 .*Your desktop/);
+  assert.match(output, /Visible UI text keys: 9/);
+  assert.equal(await readFile(join(root, 'src/page.html'), 'utf8'), template);
+  const settings = { ...i18n, pages: {} };
+  const followUp = await catalogs(root, settings);
+  const expected = [
+    'Your sound.', 'Your desktop.', 'Music & audio', 'Settings', 'Download',
+    'Your name', 'Low latency', 'Help', 'Contact us',
+  ];
+  const items = missingItems(followUp, 'en');
+  assert.deepEqual(items.map(item => item.text).sort(), expected.sort());
+  const first = items.find(item => item.text === 'Download')!;
+  followUp.files.get('tr')![first.key] = 'Indir';
+  await followUp.save(['tr']);
+  extract('--ui-text');
+  const after = await catalogs(root, settings);
+  assert.equal(after.files.get('tr')?.[first.key], 'Indir');
+  assert.equal(missingItems(after, 'en').length, 8);
 });

@@ -215,6 +215,20 @@ Open **Languages & translations** in the interactive CLI.
 
 **MCP** and **AI Skill** prepare a local task in `.ngx-seo-kit/translation-job.json`. This file contains source text. Review before sharing. Ask your connected coding agent to call `get_translation_job` or read the task with the project skill, then apply it with its workspace editor. Existing skills are preserved. The CLI does not start a separate AI agent.
 
+### Extract visible UI text
+
+In the terminal choose **Languages & translations ? Extract ? Include visible UI text**, or run:
+
+```sh
+npx ngx-seo-kit i18n extract --ui-text
+```
+
+This includes static text nodes from HTML templates and literal inline Angular component templates under src. The CLI prints the generated key and source location, seeds the source catalog and adds blank target values. Then use **Translate** to process those values via the same API or agent flow.
+
+Generated keys start with ui. They remain stable across line changes. Changing the text creates a new key so an old translation is never reused for new wording. Existing catalog entries are retained. Inline markup stays in the template. For example, a line break or emphasis separates the adjacent text into individual records.
+
+The scan skips text already marked for translation, Angular expressions, hidden elements, code blocks, and script or style content. It reads text inside elements. Titles declared as attributes, placeholders and text generated at runtime use the normal explicit translation bindings. Use the printed keys with the Angular translation provider when wiring the template.
+
 ### In-page translations
 
 Use the same catalogs for component messages and SEO text. For ngx-translate or Transloco, put the original text in the source locale JSON and reference its key in the template. For a plain-text ngx-translate directive, the CLI also seeds an empty source entry from the element text.

@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { fileExists, findConfig, loadConfig, validateConfig } from './config.js';
 import { languageIndex, type SeoI18n } from '../languages.js';
 import { readCatalog } from './catalog-json.js';
+import { extractUiText, type UiText } from './ui-text.js';
 import { loadLocales } from './language-settings.js';
 import type { NgxSeoConfig } from '../types.js';
 import type { SeoMetadata } from '../metadata/types.js';
@@ -89,7 +90,7 @@ function localizeMessages(text: string, name: string) {
   return messages;
 }
 
-type CatalogSettings = SeoI18n & { templateLocale?: string };
+type CatalogSettings = SeoI18n & { templateLocale?: string; includeUiText?: boolean };
 
 export async function catalogs(root: string, config: CatalogSettings, selected?: string) {
   const provider = config.provider;
@@ -103,12 +104,13 @@ export async function catalogs(root: string, config: CatalogSettings, selected?:
   const sourceMessages: Record<string, string> = Object.create(null);
   const layouts = new Map<string, ReturnType<typeof readCatalog>>();
   const keys = new Set<string>();
+  const uiText = new Map<string, UiText>();
   const originals = new Map<string,string>();
   const files = new Map<string, Record<string,string>>();
   for (const page of Object.keys(config.pages))
     for (const field of ['title','description']) keys.add('seo.' + page + '.' + field);
   const src = resolve(root, 'src');
-  for (const name of patterns.length ? await readdir(src, {recursive:true}).catch((e: NodeJS.ErrnoException) => {
+  for (const name of patterns.length || config.includeUiText ? await readdir(src, {recursive:true}).catch((e: NodeJS.ErrnoException) => {
     if (e.code !== 'ENOENT') throw e;
     return [];
   }) : []) {
@@ -116,6 +118,12 @@ export async function catalogs(root: string, config: CatalogSettings, selected?:
     const text = await readFile(resolve(src,name),'utf8');
     for (const pattern of patterns) for (const match of text.matchAll(pattern)) keys.add(match[1]!.trim());
     const marked = templateMessages(text, sources);
+    if (config.includeUiText) {
+      for (const message of extractUiText(name, text)) {
+        uiText.set(message.key, message);
+        marked.set(message.key, message.text);
+      }
+    }
     if (name.endsWith('.ts') && sources.includes('angular-localize') && text.includes('$localize')) {
       for (const [key, value] of localizeMessages(text, name)) marked.set(key, value);
     }
@@ -179,7 +187,7 @@ export async function catalogs(root: string, config: CatalogSettings, selected?:
     if (!files.has(selected)) throw Error('Unknown locale: ' + selected);
     for (const locale of files.keys()) if (locale !== selected) files.delete(locale);
   }
-  return {directory,files,keys,missing,save};
+  return { directory, files, keys, missing, save, uiText: [...uiText.values()] };
 }
 
 export function catalogSettings(metadata: SeoMetadata | undefined, locales: string[]): CatalogSettings {
@@ -195,7 +203,7 @@ export function catalogSettings(metadata: SeoMetadata | undefined, locales: stri
   return settings;
 }
 
-export async function runI18n(gui: boolean, path?: string, language = '*') {
+export async function runI18n(gui: boolean, path?: string, language = '*', includeUiText = false) {
   const file = path ?? await findConfig(process.cwd());
   let config: NgxSeoConfig | undefined;
   if (file) {
@@ -205,13 +213,24 @@ export async function runI18n(gui: boolean, path?: string, language = '*') {
   }
   const metadata = config?.metadata;
   const locales = await loadLocales(metadata?.i18n, metadata?.locale);
-  const model = await catalogs(process.cwd(), catalogSettings(metadata, locales), language === '*' ? undefined : language);
+  const settings = { ...catalogSettings(metadata, locales), includeUiText };
+  const model = await catalogs(process.cwd(), settings, language === '*' ? undefined : language);
   if (!gui) {
-    await model.save();
-    console.log('Extracted ' + model.keys.size + ' keys per locale.');
+    await saveExtraction(model, includeUiText);
     return;
   }
   await editCatalogs(model);
+}
+
+export async function saveExtraction(model: Awaited<ReturnType<typeof catalogs>>, includeUiText = false) {
+  if (model.keys.size) await model.save();
+  console.log('Extracted ' + model.keys.size + ' keys per locale in ' + model.directory + '. Missing values: ' + model.missing.length);
+  if (includeUiText) {
+    console.log('Visible UI text keys: ' + model.uiText.length);
+    for (const { file, line, key, text } of model.uiText) {
+      console.log('  src/' + file + ':' + line + ' | ' + key + ' | ' + text);
+    }
+  }
 }
 
 export async function editCatalogs(model: Awaited<ReturnType<typeof catalogs>>, open?: (url: string) => void) {
