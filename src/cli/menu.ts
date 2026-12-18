@@ -40,9 +40,7 @@ export async function runMainMenu(packageUpdate: PackageUpdate | undefined, opti
       {
         name: 'Languages & translations',
         value: 'translations',
-        description: state.config?.metadata?.i18n
-          ? 'Edit translations in the terminal, extract keys or open the browser editor.'
-          : 'View the current locale and multilingual setup steps.',
+        description: 'Select a provider, extract translation keys or translate text.',
       },
       ...(state.agent ? [{
         name: state.agent,

@@ -6,15 +6,25 @@ import { spawn } from 'node:child_process';
 import { findConfig, loadConfig, validateConfig } from './config.js';
 import type { SeoI18n } from '../languages.js';
 
-const providers = [
-  /['"]([^'"\n]+)['"]\s*\|\s*(?:translate|transloco)\b/g,
-  /(?:\.instant|\.translate|\.selectTranslate|translateService\.get|\bt)\(\s*['"]([^'"\n]+)['"]/g,
-  /(?:translate|transloco)=["']([^"']+)["']/g,
-  /<[^>]+\stranslate\s*>([^<]+)</g,
-  /@@([\w.-]+)/g,
-];
+const providers = {
+  'ngx-translate': [
+    /['"]([^'"\n]+)['"]\s*\|\s*translate\b/g,
+    /(?:\.instant|translateService\.get)\(\s*['"]([^'"\n]+)['"]/g,
+    /\btranslate=["']([^"']+)["']/g,
+    /<[^>]+\stranslate\s*>([^<]+)</g,
+  ],
+  transloco: [
+    /['"]([^'"\n]+)['"]\s*\|\s*transloco\b/g,
+    /(?:\.translate|\.selectTranslate|\bt)\(\s*['"]([^'"\n]+)['"]/g,
+    /\btransloco=["']([^"']+)["']/g,
+  ],
+  'angular-localize': [/@@([\w.-]+)/g],
+};
 
 export async function catalogs(root: string, config: SeoI18n, selected?: string) {
+  const provider = config.provider ?? 'auto';
+  if (provider !== 'auto' && !Object.hasOwn(providers, provider)) throw Error('Unknown i18n provider: ' + provider);
+  const patterns = provider === 'auto' ? Object.values(providers).flat() : providers[provider];
   const dir = resolve(root, 'i18n');
   const keys = new Set<string>();
   const originals = new Map<string,string>();
@@ -28,7 +38,7 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
   })) {
     if (!/\.(html|ts)$/.test(name) || name.endsWith('.spec.ts')) continue;
     const text = await readFile(resolve(src,name),'utf8');
-    for (const pattern of providers) for (const match of text.matchAll(pattern)) keys.add(match[1]!.trim());
+    for (const pattern of patterns) for (const match of text.matchAll(pattern)) keys.add(match[1]!.trim());
   }
   for (const locale of config.locales) {
     const raw = await readFile(resolve(dir,locale+'.json'),'utf8').catch((e: NodeJS.ErrnoException) => {

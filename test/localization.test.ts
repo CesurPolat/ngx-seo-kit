@@ -39,6 +39,10 @@ test('extract, edit, save, re-extract and check missing routes',async t=>{
   const config = {siteUrl,sitemap:{routes},metadata:{title:'Home',i18n}};
   const save = (file='seo.config.cjs') => writeFile(join(cwd,file),'module.exports='+JSON.stringify(config));
   await save();
+  for (const [provider, expected] of [['ngx-translate','hello'],['transloco','bye'],['angular-localize','name']] as const) {
+    const scoped = await catalogs(cwd,{...i18n,provider});
+    assert.deepEqual([...scoped.keys],['seo.home.title','seo.home.description',expected]);
+  }
   const model = await catalogs(cwd,i18n);
   assert.equal(model.missing.length,10);
   assert.ok((await runSeoCheck({cwd})).errors.some(e=>e.includes('tr: hello')));

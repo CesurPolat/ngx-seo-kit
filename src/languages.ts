@@ -1,4 +1,5 @@
 export interface SeoI18n {
+  provider?: 'auto' | 'ngx-translate' | 'transloco' | 'angular-localize';
   defaultLocale: string;
   locales: string[];
   pages: Record<string, Record<string, string>>;
