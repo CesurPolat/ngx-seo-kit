@@ -141,6 +141,10 @@ async function runInteractiveMenu(
     }
 
     try {
+      if (action === 'translations') {
+        await (await import('./cli/language-menu.js')).runLanguageMenu(options, requestedConfigPath);
+        continue;
+      }
       if (action === 'gui') {
         await runGuiFlow(options, packageUpdate, async (command, answers) => {
           if (command === 'update') {

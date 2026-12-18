@@ -6,6 +6,7 @@ import type { PackageUpdate } from './package-manager.js';
 
 export type MenuAction =
   | 'gui'
+  | 'translations'
   | 'generate'
   | 'audit'
   | 'skill'
@@ -35,6 +36,13 @@ export async function runMainMenu(packageUpdate: PackageUpdate | undefined, opti
         name: 'Run SEO & Performance Audit (score 0-100)',
         value: 'audit',
         description: 'Audit build output (--dir) or live URL (--url) with optional Lighthouse/PSI & SEO Drift.',
+      },
+      {
+        name: 'Languages & translations',
+        value: 'translations',
+        description: state.config?.metadata?.i18n
+          ? 'Edit translations in the terminal, extract keys or open the browser editor.'
+          : 'View the current locale and multilingual setup steps.',
       },
       ...(state.agent ? [{
         name: state.agent,

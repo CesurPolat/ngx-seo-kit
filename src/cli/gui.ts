@@ -1,3 +1,4 @@
+import { languageSetup } from './language-setup.js';
 import { commandResults, resultValue } from './command-results.js';
 import type { CommandResult } from './terminal.js';
 import type { AuditReport } from '../audit/types.js';
@@ -79,13 +80,7 @@ export async function runGuiFlow(
           if (action === 'translations') {
             const languages = state.config?.metadata?.i18n;
             if (!languages) {
-              result = { title: 'Language setup', details: [
-                'Current locale: ' + (state.config?.metadata?.locale ?? 'Not set'),
-                'Configuration: Set metadata.i18n in your SEO config with defaultLocale, locales and pages.',
-                'Example: { "defaultLocale": "en", "locales": ["en", "tr"], "pages": { "home": { "en": "/", "tr": "/tr" } } }',
-                'Routes: Include each translated page in sitemap.routes and implement those routes in Angular.',
-                'Next step: Run npx ngx-seo-kit i18n extract and restart the GUI.',
-              ] };
+              result = languageSetup(state.config?.metadata?.locale);
               return commandResults(result);
             }
             choosingLanguage = true;
