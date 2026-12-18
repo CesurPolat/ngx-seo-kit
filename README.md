@@ -204,14 +204,14 @@ Open **Languages & translations** in the interactive CLI.
 - **Select provider** offers npm installation for missing packages. Declining leaves the current selection unchanged. Installation alone does not configure Angular. Set `metadata.i18n.provider` to `none`, `ngx-translate`, `transloco` or `angular-localize` for a persistent default.
 - **Supported languages** uses Space to toggle languages and Enter to select a source. The CLI stores the list, source first, in `.ngx-seo-kit/languages.json`. This controls interactive catalogs only. Configure routes separately for SEO. Deselecting a language keeps its catalog.
 - **Extract** merges keys. **Edit translations** opens the terminal or side-by-side editor.
-- **New Translate** fills blank targets with nonempty source text. API mode asks for confirmation before sending one request per missing value. Set environment variables before starting the CLI. No API key is saved in the project.
+- **Translate** fills blank targets that have source text. Choose a method, then search the model catalog for OpenRouter, OpenAI or Gemini, or enter a model ID. DeepL exposes a translation mode. The confirmation shows the selected method and model before sending any catalog text. If a request fails, completed translations are saved so you can retry the remaining ones.
 
 | Method | Environment variables |
 | --- | --- |
 | DeepL | DEEPL_API_KEY |
-| OpenRouter | OPENROUTER_API_KEY, OPENROUTER_MODEL |
-| OpenAI API | OPENAI_API_KEY, OPENAI_MODEL |
-| Gemini API | GEMINI_API_KEY, GEMINI_MODEL (bare model ID) |
+| OpenRouter | OPENROUTER_API_KEY (optional default: OPENROUTER_MODEL) |
+| OpenAI API | OPENAI_API_KEY (optional default: OPENAI_MODEL) |
+| Gemini API | GEMINI_API_KEY (optional default: GEMINI_MODEL) |
 
 **MCP** and **AI Skill** prepare a local task in `.ngx-seo-kit/translation-job.json`. This file contains source text. Review before sharing. Ask your connected coding agent to call `get_translation_job` or read the task with the project skill, then apply it with its workspace editor. Existing skills are preserved. The CLI does not start a separate AI agent.
 

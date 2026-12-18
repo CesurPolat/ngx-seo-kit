@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { createLocalBusinessJsonLd, generateSitemap, runSeoCheck } from '../src/index.js';
 import { catalogs, editCatalogs } from '../src/cli/i18n.js';
 import { SeoMetadataRuntime } from '../src/metadata/runtime.js';
-import { translateText, missingItems } from '../src/cli/translation.js';
+import { applyTranslations, missingItems } from '../src/cli/translation.js';
+import { listTranslationModels, translateText, type TranslationConnection } from '../src/cli/translation-api.js';
+import { readFile } from 'node:fs/promises';
 import { validateLocales } from '../src/cli/language-settings.js';
 import { callMcpTool } from '../src/mcp/tools.js';
 const siteUrl = 'https://example.com';
@@ -110,21 +112,101 @@ test('translation job includes only blank targets and can be read through MCP', 
   assert.deepEqual(response.structuredContent,{source:'en',items});
 });
 
-test('translation APIs use expected hosts, parse replies and reject placeholder loss', async t=>{
-  for(const key of ['DEEPL_API_KEY','OPENROUTER_API_KEY','OPENROUTER_MODEL','OPENAI_API_KEY','OPENAI_MODEL','GEMINI_API_KEY','GEMINI_MODEL']){
-    const original = process.env[key];
-    process.env[key]='fixture';
-    t.after(()=>{if(original===undefined) delete process.env[key]; else process.env[key]=original;});
-  }
-  const item={key:'welcome',text:'Hello {{name}}',target:'tr-TR'};
-  const text='Merhaba {{name}}';
-  for (const [method,host] of [['DeepL','api.deepl.com'],['OpenRouter','openrouter.ai'],['OpenAI API','api.openai.com'],['Gemini API','generativelanguage.googleapis.com']] as const) {
-    const value = await translateText(method,item,'en-US',async(url,init)=>{
-      assert.equal(new URL(String(url)).hostname,host);
-      assert.ok(String(init?.body).includes(item.text));
-      return Response.json({translations:[{text}],choices:[{message:{content:text}}],candidates:[{content:{parts:[{text}]}}]});
+test('model discovery lists text models and follows Gemini pages', async () => {
+  const openAI = await listTranslationModels('OpenAI API', 'fixture', async (url, init) => {
+    assert.equal(url, 'https://api.openai.com/v1/models');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture');
+    return Response.json({ data: [{ id: 'gpt-5-mini' }, { id: 'gpt-realtime' }, { id: 'text-embedding-3-small' }] });
+  });
+  assert.deepEqual(openAI, ['gpt-5-mini']);
+
+  const openRouter = await listTranslationModels('OpenRouter', 'fixture', async url => {
+    assert.equal(url, 'https://openrouter.ai/api/v1/models/user');
+    return Response.json({ data: [
+      { id: 'test/text', architecture: { input_modalities: ['text'], output_modalities: ['text'] } },
+      { id: 'test/image', architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
+    ] });
+  });
+  assert.deepEqual(openRouter, ['test/text']);
+
+  const gemini = await listTranslationModels('Gemini API', 'fixture', async (url, init) => {
+    assert.equal(new Headers(init?.headers).get('x-goog-api-key'), 'fixture');
+    const page = new URL(String(url)).searchParams.get('pageToken');
+    if (!page) return Response.json({
+      models: [{ name: 'models/gemini-a', supportedGenerationMethods: ['generateContent'] }],
+      nextPageToken: 'page-2',
     });
-    assert.equal(value,text);
+    assert.equal(page, 'page-2');
+    return Response.json({ models: [
+      { name: 'models/gemini-b', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/embedding', supportedGenerationMethods: ['embedContent'] },
+    ] });
+  });
+  assert.deepEqual(gemini, ['gemini-a', 'gemini-b']);
+});
+
+test('translation sends the chosen model and parses the provider-specific response', async () => {
+  const item = { key: 'welcome', text: 'Hello {{name}}', target: 'tr-TR' };
+  const text = 'Merhaba {{name}}';
+  const cases: { connection: TranslationConnection; path: string; response: object }[] = [
+    {
+      connection: { service: 'DeepL', key: 'fixture:fx', model: 'prefer_quality_optimized' },
+      path: 'https://api-free.deepl.com/v2/translate',
+      response: { translations: [{ text }] },
+    },
+    {
+      connection: { service: 'OpenRouter', key: 'fixture', model: 'test/model' },
+      path: 'https://openrouter.ai/api/v1/chat/completions',
+      response: { choices: [{ finish_reason: 'stop', message: { content: text } }] },
+    },
+    {
+      connection: { service: 'OpenAI API', key: 'fixture', model: 'gpt-5-mini' },
+      path: 'https://api.openai.com/v1/chat/completions',
+      response: { choices: [{ finish_reason: 'stop', message: { content: text } }] },
+    },
+    {
+      connection: { service: 'Gemini API', key: 'fixture', model: 'gemini-2.5-flash' },
+      path: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      response: { candidates: [{ finishReason: 'STOP', content: { parts: [{ thought: true, text: 'thought' }, { text }] } }] },
+    },
+  ];
+  for (const { connection, path, response } of cases) {
+    const result = await translateText(connection, item, 'en-US', async (url, init) => {
+      assert.equal(url, path);
+      assert.equal(init?.method, 'POST');
+      assert.ok(String(init?.body).includes(item.text));
+      const body = JSON.parse(String(init?.body));
+      if (connection.service === 'DeepL') {
+        assert.equal(body.model_type, connection.model);
+        assert.equal(body.target_lang, 'TR');
+      } else if (connection.service !== 'Gemini API') {
+        assert.equal(body.model, connection.model);
+      }
+      return Response.json(response);
+    });
+    assert.equal(result, text);
   }
-  await assert.rejects(translateText('DeepL',item,'en-US',async()=>Response.json({translations:[{text:'Hello'}]})),/placeholders/);
+  await assert.rejects(translateText(cases[0]!.connection, item, 'en-US',
+    async () => Response.json({ translations: [{ text: 'Merhaba' }] })), /placeholders/);
+  await assert.rejects(translateText(cases[2]!.connection, item, 'en-US',
+    async () => Response.json({ choices: [{ finish_reason: 'length', message: { content: text } }] })), /Incomplete/);
+});
+
+test('a failed request keeps completed translations and leaves other catalogs intact', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'translation-resume-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'i18n'));
+  const source = '{"seo.home.title":"Home","seo.home.description":"Description"}';
+  await writeFile(join(root, 'i18n/en.json'), source);
+  const model = await catalogs(root, i18n);
+  let calls = 0;
+  await assert.rejects(applyTranslations(model, 'en', missingItems(model, 'en'),
+    { service: 'DeepL', key: 'fixture' }, async () => {
+      if (++calls === 1) return Response.json({ translations: [{ text: 'Ana sayfa' }] });
+      return new Response('', { status: 429 });
+    }), /429/);
+  assert.equal(await readFile(join(root, 'i18n/en.json'), 'utf8'), source);
+  const next = await catalogs(root, i18n);
+  assert.equal(next.files.get('tr')?.['seo.home.title'], 'Ana sayfa');
+  assert.deepEqual(missingItems(next, 'en').map(item => item.key), ['seo.home.description']);
 });

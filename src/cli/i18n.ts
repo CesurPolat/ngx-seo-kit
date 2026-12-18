@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -76,8 +76,9 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
     data[key] ??= '';
     if (!data[key].trim()) missing.push(locale + ': ' + key);
   }
-  async function save() {
-    for (const locale of files.keys()) {
+  async function save(locales: readonly string[] = [...files.keys()]) {
+    for (const locale of locales) {
+      if (!files.has(locale)) throw Error('Unknown locale: ' + locale);
       const disk = await readFile(resolve(dir,locale+'.json'),'utf8').catch((e: NodeJS.ErrnoException) => {
         if (e.code !== 'ENOENT') throw e;
         return '{}';
@@ -85,8 +86,17 @@ export async function catalogs(root: string, config: SeoI18n, selected?: string)
       if (disk !== originals.get(locale)) throw Error('Catalog changed on disk. Reload before saving.');
     }
     await mkdir(dir,{recursive:true});
-    for (const [locale,data] of files)
-      await writeFile(resolve(dir,locale+'.json'),JSON.stringify(data,null,2)+'\n');
+    for (const locale of locales) {
+      const content = JSON.stringify(files.get(locale), null, 2) + '\n';
+      const temporary = resolve(dir, '.' + locale + '-' + randomUUID() + '.tmp');
+      try {
+        await writeFile(temporary, content, { flag: 'wx' });
+        await rename(temporary, resolve(dir, locale + '.json'));
+      } finally {
+        await rm(temporary, { force: true });
+      }
+      originals.set(locale, content);
+    }
   }
   if (selected) {
     if (!files.has(selected)) throw Error('Unknown locale: ' + selected);

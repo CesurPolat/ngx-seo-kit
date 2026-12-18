@@ -3,7 +3,7 @@ import select from '@inquirer/select';
 import { validateConfig } from './config.js';
 import { catalogs, detectProviders, editCatalogs } from './i18n.js';
 import { chooseLocales, installProvider, loadLocales } from './language-settings.js';
-import { newTranslation } from './translation.js';
+import { runTranslation } from './translation.js';
 import type { SeoI18n } from '../languages.js';
 import { menuState } from './menu-state.js';
 import type { CliOptions } from './options.js';
@@ -31,8 +31,8 @@ export async function runLanguageMenu(options: CliOptions, path?: string) {
           description: 'Select a provider or approve installation of a missing package.' },
         { name: 'Supported languages (' + locales.join(', ') + ')', value: 'languages' },
         { name: 'Extract', value: 'extract', description: 'Merge static keys into i18n/*.json without replacing translated values.' },
-        { name: 'New Translate', value: 'new' },
-        { name: 'Edit translations', value: 'translate', description: 'Choose a language and edit its translations.' },
+        { name: 'Translate', value: 'translate' },
+        { name: 'Edit translations', value: 'edit', description: 'Choose a language and edit its translations.' },
         { name: 'Back to main menu', value: 'back' },
       ],
     });
@@ -72,8 +72,8 @@ export async function runLanguageMenu(options: CliOptions, path?: string) {
         'seo.home.description': config.metadata.description ?? '',
       } };
     }
-    if (action === 'new') {
-      try { await newTranslation(await catalogs(process.cwd(), settings), settings.defaultLocale); }
+    if (action === 'translate') {
+      try { await runTranslation(await catalogs(process.cwd(), settings), settings.defaultLocale); }
       catch (error) { console.error(String(error)); }
       continue;
     }
@@ -103,7 +103,6 @@ async function translate(languages: SeoI18n) {
     if (locale === '*') {
       await editCatalogs(await catalogs(process.cwd(), languages));
       return;
-      continue;
     }
     const model = await catalogs(process.cwd(), languages, locale);
     if (!model.keys.size) {
