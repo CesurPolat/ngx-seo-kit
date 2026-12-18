@@ -22,6 +22,7 @@ export async function runGuiFlow(
 ): Promise<void> {
   let state = await menuState(options, requestedConfigPath);
   let pending: Command | undefined;
+  let choosingLanguage = false;
   let running = false;
   let retry: WebquirerQuestion[] | undefined;
   let result: CommandResult | undefined;
@@ -59,13 +60,49 @@ export async function runGuiFlow(
           report = undefined;
           return refreshMenu();
         }
+        if (choosingLanguage) {
+          choosingLanguage = false;
+          const language = String(answers.language);
+          if (language === 'menu') return refreshMenu();
+          try {
+            await (await import('./i18n.js')).runI18n(true, requestedConfigPath, language);
+            return refreshMenu('Translation editor opened in a separate tab.');
+          } catch (error) {
+            result = { title: 'Translation editor unavailable', details: ['Error: ' + String(error)] };
+            return commandResults(result);
+          }
+        }
         const action = pending ?? String(answers.action) as Command | 'translations' | 'exit';
         if (action === 'exit') return { done: true };
         let message = '';
         try {
           if (action === 'translations') {
-            await (await import('./i18n.js')).runI18n(true, requestedConfigPath);
-            message = 'Translation editor opened in a separate tab.';
+            const languages = state.config?.metadata?.i18n;
+            if (!languages) {
+              result = { title: 'Language setup', details: [
+                'Current locale: ' + (state.config?.metadata?.locale ?? 'Not set'),
+                'Configuration: Set metadata.i18n in your SEO config with defaultLocale, locales and pages.',
+                'Example: { "defaultLocale": "en", "locales": ["en", "tr"], "pages": { "home": { "en": "/", "tr": "/tr" } } }',
+                'Routes: Include each translated page in sitemap.routes and implement those routes in Angular.',
+                'Next step: Run npx ngx-seo-kit i18n extract and restart the GUI.',
+              ] };
+              return commandResults(result);
+            }
+            choosingLanguage = true;
+            return {
+              title: 'Languages & translations',
+              questions: [{
+                name: 'language', type: 'select' as const, message: 'Select language to edit',
+                default: '*', required: true,
+                choices: [
+                  { name: 'All languages side by side', value: '*' },
+                  ...languages.locales.map(locale => ({
+                    name: locale + (locale === languages.defaultLocale ? ' (default)' : ''), value: locale,
+                  })),
+                  { name: 'Back to main menu', value: 'menu' },
+                ],
+              }],
+            };
           } else {
             if (!pending) {
               const questions = questionsFor(action, options, state);
@@ -124,7 +161,8 @@ function mainMenuQuestion(packageUpdate: PackageUpdate | undefined, state: MenuS
     { name: state.generate, value: 'generate', description: 'Create sitemap.xml and robots.txt.' },
     { name: 'Run SEO & Performance Audit', value: 'audit', description: 'Audit a live URL or local build.' },
     ...(state.agent ? [{ name: state.agent, value: 'skill', description: 'View the skill path and copy MCP configuration.' }] : []),
-    ...(state.config?.metadata?.i18n ? [{ name: 'Edit translations', value: 'translations', description: 'Open the translation editor.' }] : []),
+    { name: 'Languages & translations', value: 'translations', description: state.config?.metadata?.i18n
+      ? 'Select a language or edit all translations side by side.' : 'View the current locale and multilingual setup steps.' },
     ...(state.configured ? [
       { name: 'Check SEO configuration', value: 'check', description: 'Validate routes and metadata without writing files.' },
       { name: 'Build and validate SEO', value: 'build', description: 'Generate SEO files and check the output.' },

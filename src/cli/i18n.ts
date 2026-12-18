@@ -14,7 +14,7 @@ const providers = [
   /@@([\w.-]+)/g,
 ];
 
-export async function catalogs(root: string, config: SeoI18n) {
+export async function catalogs(root: string, config: SeoI18n, selected?: string) {
   const dir = resolve(root, 'i18n');
   const keys = new Set<string>();
   const originals = new Map<string,string>();
@@ -59,16 +59,20 @@ export async function catalogs(root: string, config: SeoI18n) {
     for (const [locale,data] of files)
       await writeFile(resolve(dir,locale+'.json'),JSON.stringify(data,null,2)+'\n');
   }
+  if (selected) {
+    if (!files.has(selected)) throw Error('Unknown locale: ' + selected);
+    for (const locale of files.keys()) if (locale !== selected) files.delete(locale);
+  }
   return {files,keys,missing,save};
 }
 
-export async function runI18n(gui: boolean, path?: string) {
+export async function runI18n(gui: boolean, path?: string, language = '*') {
   const file = path ?? await findConfig(process.cwd());
   if (!file) throw Error('Missing SEO config');
   const config = await loadConfig(resolve(file));
   validateConfig(config,file);
   if (!config.metadata?.i18n) throw Error('Set metadata.i18n first.');
-  const model = await catalogs(process.cwd(), config.metadata.i18n);
+  const model = await catalogs(process.cwd(), config.metadata.i18n, language === '*' ? undefined : language);
   if (!gui) {
     await model.save();
     console.log('Extracted ' + model.keys.size + ' keys per locale.');

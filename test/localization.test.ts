@@ -53,6 +53,13 @@ test('extract, edit, save, re-extract and check missing routes',async t=>{
   await again.save();
   assert.equal(again.files.get('tr')?.['seo.home.title'],'value2');
   assert.deepEqual((await runSeoCheck({cwd})).errors,[]);
+  const single = await catalogs(cwd,i18n,'tr');
+  assert.deepEqual([...single.files.keys()],['tr']);
+  single.files.get('tr')!['seo.home.title'] = 'Merhaba';
+  await single.save();
+  const saved = await catalogs(cwd,i18n);
+  assert.equal(saved.files.get('en')?.['seo.home.title'],'value1');
+  assert.equal(saved.files.get('tr')?.['seo.home.title'],'Merhaba');
   config.sitemap.routes=['/tr'];
   await save('bad.cjs');
   assert.match((await runSeoCheck({cwd,config:'bad.cjs'})).errors.join(),/hreflang/);
